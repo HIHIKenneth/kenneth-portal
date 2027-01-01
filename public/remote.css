@@ -538,6 +538,13 @@ html, body {
   background: var(--accent);
 }
 
+.dock-key.active {
+  background: #2563eb;
+  border-color: #93c5fd;
+  color: #fff;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.35);
+}
+
 /* Soft Keyboard / Text Send Modal */
 .text-modal {
   position: fixed;

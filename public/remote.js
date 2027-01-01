@@ -56,6 +56,7 @@
   const lockBtn = $("lockBtn");
   const disconnectBtn = $("disconnectBtn");
   const shortcutDock = $("shortcutDock");
+  const dragLockDockBtn = $("dragLockDockBtn");
   const textModal = $("textModal");
   const textModalInput = $("textModalInput");
   const textModalCancel = $("textModalCancel");
@@ -100,9 +101,45 @@
   let cursorNX = 0.5;
   let cursorNY = 0.5;
   let mouseDownButton = -1;
+  let dragLockActive = false;
+  let ignoreNextPointerUp = false;
   let lastRightPointerDownAt = 0;
   let pendingMoveEvent = null;
   let moveRafId = 0;
+
+  function updateDragLockUI() {
+    if (!dragLockDockBtn) return;
+    dragLockDockBtn.classList.toggle("active", dragLockActive);
+    dragLockDockBtn.textContent = dragLockActive ? "✊ 拖拽中（点左键松手）" : "✊ 拖拽";
+    canvas.style.cursor = dragLockActive ? "grabbing" : "default";
+  }
+
+  function startDragLockAt(x, y, clearAlt = false) {
+    if (!isConnected || dragLockActive) return;
+    if (clearAlt) {
+      // Release Option/Alt on remote first so drag is pure left-drag (never Option+drag copy or Alt menu)
+      sendInput({ kind: "keyUp", macKeyCode: 58, winVK: 0x12, modifiers: 0 });
+      sendInput({ kind: "keyUp", macKeyCode: 61, winVK: 0x12, modifiers: 0 });
+    }
+    dragLockActive = true;
+    cursorNX = x;
+    cursorNY = y;
+    sendInput({ kind: "down", x, y, button: 0, modifiers: 0 });
+    updateDragLockUI();
+    showToast("拖拽已锁定：移动光标拖动，再点左键或按 Esc 松手", 2600);
+  }
+
+  function releaseDragLock(sendUp = true, silent = false) {
+    if (!dragLockActive) return;
+    dragLockActive = false;
+    updateDragLockUI();
+    if (sendUp && isConnected) {
+      sendInput({ kind: "up", x: cursorNX, y: cursorNY, button: 0, modifiers: 0 });
+    }
+    if (!silent) {
+      showToast("已松开拖拽", 1100);
+    }
+  }
 
   const isLanOrigin = (() => {
     const h = window.location.hostname;
@@ -785,6 +822,8 @@
   }
 
   function cleanupSession(returnToLogin = true) {
+    releaseDragLock(true, true);
+    ignoreNextPointerUp = false;
     isConnected = false;
     stopTelemetryTimers();
     closeVideoDecoder();
@@ -866,6 +905,21 @@
     cursorNX = pt.x;
     cursorNY = pt.y;
     const btn = mouseButtonIndex(e.button);
+
+    // Sticky Drag Lock:
+    // - When locked: a simple left click releases the held left button
+    // - When unlocked: Option/Alt + left click locks left button down so moving pointer drags effortlessly!
+    if (btn === 0 && dragLockActive) {
+      ignoreNextPointerUp = true;
+      releaseDragLock(true);
+      return;
+    }
+    if (btn === 0 && e.altKey && !e.ctrlKey && !e.metaKey) {
+      ignoreNextPointerUp = true;
+      startDragLockAt(pt.x, pt.y, true);
+      return;
+    }
+
     mouseDownButton = btn;
     if (btn === 1) lastRightPointerDownAt = performance.now();
     try { canvas.setPointerCapture(e.pointerId); } catch { /* ignore */ }
@@ -878,10 +932,12 @@
     const pt = clientPointToNormalized(e.clientX, e.clientY);
     cursorNX = pt.x;
     cursorNY = pt.y;
-    let btn = -1;
-    if (e.buttons & 1) btn = 0;
-    else if (e.buttons & 2) btn = 1;
-    else if (e.buttons & 4) btn = 2;
+    let btn = dragLockActive ? 0 : -1;
+    if (!dragLockActive) {
+      if (e.buttons & 1) btn = 0;
+      else if (e.buttons & 2) btn = 1;
+      else if (e.buttons & 4) btn = 2;
+    }
     scheduleMoveSend(pt.x, pt.y, btn);
   });
 
@@ -889,10 +945,15 @@
     if (e.pointerType === "touch") return;
     if (!isConnected) return;
     e.preventDefault();
+    const btn = mouseButtonIndex(e.button);
+    if (ignoreNextPointerUp && btn === 0) {
+      ignoreNextPointerUp = false;
+      return;
+    }
+    if (dragLockActive && btn === 0) return;
     const pt = clientPointToNormalized(e.clientX, e.clientY);
     cursorNX = pt.x;
     cursorNY = pt.y;
-    const btn = mouseButtonIndex(e.button);
     mouseDownButton = -1;
     try { canvas.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
     sendInput({ kind: "up", x: pt.x, y: pt.y, button: btn, modifiers: modifierMask(e) });
@@ -1005,7 +1066,7 @@
         cursorNX = Math.min(1, Math.max(0, cursorNX + (dx * speed) / Math.max(1, drawW)));
         cursorNY = Math.min(1, Math.max(0, cursorNY + (dy * speed) / Math.max(1, drawH)));
         updateVirtualCursorDOM();
-        scheduleMoveSend(cursorNX, cursorNY, touchState.draggingLeft ? 0 : -1);
+        scheduleMoveSend(cursorNX, cursorNY, (touchState.draggingLeft || dragLockActive) ? 0 : -1);
       }
     } else if (e.touches.length === 2) {
       const t0 = e.touches[0], t1 = e.touches[1];
@@ -1049,6 +1110,10 @@
     }
     if (!st.moved && (performance.now() - st.startAt) < 320) {
       if (st.fingers === 1) {
+        if (dragLockActive) {
+          releaseDragLock(true);
+          return;
+        }
         lastTapAt = performance.now();
         sendInput({ kind: "down", x: cursorNX, y: cursorNY, button: 0 });
         sendInput({ kind: "up", x: cursorNX, y: cursorNY, button: 0 });
@@ -1123,6 +1188,11 @@
     if (!isConnected || sessionView.classList.contains("hidden")) return;
     if (isTypingInOverlayInput(e.target)) return;
     if (e.isComposing || e.keyCode === 229) return;
+    if (dragLockActive && e.code === "Escape") {
+      e.preventDefault();
+      releaseDragLock(true);
+      return;
+    }
 
     const mapped = mapKeyForEvent(e);
     if (!mapped) {
@@ -1172,8 +1242,16 @@
     const act = btn.dataset.action;
     const primaryMod = remoteOS === "windows" ? 2 : 8; // Ctrl on Win, Cmd on macOS
     switch (act) {
+      case "dragLock":
+        if (dragLockActive) releaseDragLock(true);
+        else startDragLockAt(cursorNX, cursorNY);
+        break;
       case "esc":
-        sendKeyCombo(53, 0x1b, 0);
+        if (dragLockActive) {
+          releaseDragLock(true);
+        } else {
+          sendKeyCombo(53, 0x1b, 0);
+        }
         break;
       case "taskSwitch":
         sendInput({ kind: "shortcut", shortcut: "taskSwitch" });
@@ -1389,6 +1467,10 @@
   connectForm.addEventListener("submit", (e) => {
     e.preventDefault();
     startConnection(codeInput.value, passInput.value, labelInput.value);
+  });
+
+  window.addEventListener("blur", () => {
+    if (dragLockActive) releaseDragLock(true, true);
   });
 
   window.addEventListener("resize", () => {
