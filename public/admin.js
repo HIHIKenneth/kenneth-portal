@@ -34,6 +34,7 @@
     bar: "菜单栏",
     rec: "录屏",
     menu: "右键",
+    md: "MD阅读",
   };
 
   let cachedCodes = [];
