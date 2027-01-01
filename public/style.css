@@ -208,6 +208,60 @@ code {
   background: var(--bg-muted);
 }
 
+/* Project Secondary Sub-navigation Bar */
+.subnav-bar {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.subnav-inner {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-x: auto;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.subnav-project {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.subnav-divider {
+  color: var(--border-strong);
+  font-size: 13px;
+}
+
+.subnav-links {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.subnav-link {
+  padding: 5px 11px;
+  border-radius: 7px;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.subnav-link:hover {
+  background: var(--bg-muted);
+  color: var(--text);
+}
+
+.subnav-link.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .site-main { flex: 1; }
 
 /* Hero */

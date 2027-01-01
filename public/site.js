@@ -96,7 +96,7 @@
     if (pill && pillCode && pillLink) {
       if (ctx.mid) {
         pillCode.textContent = ctx.mid;
-        pillLink.href = decorateUrl("/activate");
+        pillLink.href = decorateUrl("/projects/litebox/activate");
         pill.hidden = false;
       } else {
         pill.hidden = true;
@@ -150,6 +150,8 @@
         "/redeem-center",
         "/activate",
         "/projects/litebox/activate",
+        "/recover",
+        "/projects/litebox/recover",
       ]);
       document.querySelectorAll("a[href]").forEach((a) => {
         const rawHref = a.getAttribute("href");

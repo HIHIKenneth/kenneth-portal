@@ -47,9 +47,9 @@
         const ctxApi = window.KennethPortalContext;
         if (ctxApi) {
           ctxApi.setCode(data.code);
-          goActivateLink.href = ctxApi.decorateUrl("/activate", { code: data.code });
+          goActivateLink.href = ctxApi.decorateUrl("/projects/litebox/activate", { code: data.code });
         } else {
-          goActivateLink.href = `/activate?code=${encodeURIComponent(data.code)}`;
+          goActivateLink.href = `/projects/litebox/activate?code=${encodeURIComponent(data.code)}`;
         }
 
         resultBox.hidden = false;

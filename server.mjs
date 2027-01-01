@@ -25,6 +25,7 @@ import {
   renderHomePage,
   renderLiteBoxPage,
   renderNotFoundPage,
+  renderRecoverPage,
   renderStorePage,
 } from "./lib/pages.mjs";
 
@@ -182,6 +183,16 @@ export function createPortalApp(options = {}) {
               initialPlatform: url.searchParams.get("platform") || "",
               initialFeature: url.searchParams.get("feature") || "",
               initialCode: url.searchParams.get("code") || "",
+            })
+          );
+        }
+        if (pathname === "/recover" || pathname === "/projects/litebox/recover") {
+          return sendHtml(
+            res,
+            200,
+            renderRecoverPage(siteConfig, {
+              initialMid: url.searchParams.get("mid") || "",
+              initialPlatform: url.searchParams.get("platform") || "",
             })
           );
         }
