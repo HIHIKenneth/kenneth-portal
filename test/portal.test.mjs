@@ -40,9 +40,11 @@ test("Portal end-to-end: SSR pages, admin code generation, self-service redeem/r
       "/projects/litebox",
       "/projects/album",
       "/projects/file-relay",
+      "/store",
       "/activate?mid=LBX4-9K2P-7M8Q&platform=macos&feature=rec",
       "/admin",
       "/public/style.css",
+      "/public/store.js",
       "/public/activate.js",
       "/public/admin.js",
     ]) {
@@ -176,6 +178,30 @@ test("Portal end-to-end: SSR pages, admin code generation, self-service redeem/r
     const verifiedDirect = verifyLiteBoxLicense(directData.record.token, publicKey);
     assert.equal(verifiedDirect.valid, true);
     assert.deepEqual(verifiedDirect.payload.f, ["all"]);
+
+    // 12. Self-service store claim by plan + redeem into P-256 offline license
+    const claimRes = await fetch(`${baseUrl}/api/litebox/plans/claim`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ planId: "rec" }),
+    });
+    assert.equal(claimRes.status, 200);
+    const claimData = await claimRes.json();
+    assert.equal(claimData.ok, true);
+    assert.match(claimData.code, /^LBX-/);
+    assert.deepEqual(claimData.features, ["rec"]);
+
+    const claimRedeemRes = await fetch(`${baseUrl}/api/litebox/redeem`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code: claimData.code, mid: "REC1-2222-3333", platform: "windows" }),
+    });
+    assert.equal(claimRedeemRes.status, 200);
+    const claimRedeemData = await claimRedeemRes.json();
+    const verifiedRec = verifyLiteBoxLicense(claimRedeemData.token, publicKey);
+    assert.equal(verifiedRec.valid, true);
+    assert.deepEqual(verifiedRec.payload.f, ["rec"]);
+    assert.equal(verifiedRec.payload.mid, "REC1-2222-3333");
   } finally {
     await new Promise((resolve) => server.close(resolve));
     db.close();

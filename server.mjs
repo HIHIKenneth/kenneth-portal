@@ -8,6 +8,7 @@ import {
   loadSigningKey,
   signLiteBoxLicense,
 } from "./lib/license.mjs";
+import { getPlanById } from "./lib/plans.mjs";
 import {
   SlidingRateLimiter,
   clearAdminSessionCookie,
@@ -24,6 +25,7 @@ import {
   renderHomePage,
   renderLiteBoxPage,
   renderNotFoundPage,
+  renderStorePage,
 } from "./lib/pages.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -108,7 +110,12 @@ export function createPortalApp(options = {}) {
 
   const db = new PortalDB(dbPath);
   const keyPair = loadSigningKey(privateKeyPath);
+  const selfClaimEnabled =
+    options.selfClaimEnabled !== undefined
+      ? Boolean(options.selfClaimEnabled)
+      : String(process.env.SELF_CLAIM_ENABLED || "true").toLowerCase() !== "false";
   const publicRateLimiter = new SlidingRateLimiter({ windowMs: 60_000, maxAttempts: 25 });
+  const claimRateLimiter = new SlidingRateLimiter({ windowMs: 10 * 60_000, maxAttempts: 20 });
   const loginRateLimiter = new SlidingRateLimiter({ windowMs: 15 * 60_000, maxAttempts: 10 });
 
   const server = http.createServer(async (req, res) => {
@@ -154,6 +161,17 @@ export function createPortalApp(options = {}) {
         if (pathname === "/projects/litebox" || pathname === "/litebox") {
           return sendHtml(res, 200, renderLiteBoxPage(siteConfig));
         }
+        if (pathname === "/store" || pathname === "/projects/litebox/store" || pathname === "/redeem-center") {
+          return sendHtml(
+            res,
+            200,
+            renderStorePage(siteConfig, {
+              selfClaimEnabled,
+              initialMid: url.searchParams.get("mid") || "",
+              initialPlatform: url.searchParams.get("platform") || "",
+            })
+          );
+        }
         if (pathname === "/activate" || pathname === "/projects/litebox/activate") {
           return sendHtml(
             res,
@@ -163,6 +181,7 @@ export function createPortalApp(options = {}) {
               initialMid: url.searchParams.get("mid") || "",
               initialPlatform: url.searchParams.get("platform") || "",
               initialFeature: url.searchParams.get("feature") || "",
+              initialCode: url.searchParams.get("code") || "",
             })
           );
         }
@@ -185,7 +204,44 @@ export function createPortalApp(options = {}) {
         }
       }
 
-      // ---- Public LiteBox Activation APIs ----
+      // ---- Public LiteBox Store & Activation APIs ----
+      if (method === "POST" && pathname === "/api/litebox/plans/claim") {
+        if (!selfClaimEnabled) {
+          return sendJson(res, 403, { ok: false, error: "当前暂未开放免费自助签发，请联系站长获取兑换码" });
+        }
+        const ip = getClientIP(req);
+        const rl = claimRateLimiter.check(`claim:${ip}`);
+        if (!rl.allowed) {
+          return sendJson(res, 429, {
+            ok: false,
+            error: `领取过于频繁，请 ${Math.ceil(rl.retryAfterSec / 60)} 分钟后再试`,
+          });
+        }
+        const body = await readJsonBody(req);
+        const plan = getPlanById(body.planId);
+        if (!plan) {
+          return sendJson(res, 400, { ok: false, error: "无效的套餐类型" });
+        }
+        const [created] = db.createRedeemCodes({
+          features: plan.features,
+          count: 1,
+          channel: "官网签发中心",
+          note: `${plan.name} (暂定 ¥${plan.price})`,
+        });
+        return sendJson(res, 200, {
+          ok: true,
+          code: created.code,
+          plan: {
+            id: plan.id,
+            name: plan.name,
+            price: plan.price,
+            features: plan.features,
+          },
+          features: plan.features,
+          featureNames: describeFeatures(plan.features),
+        });
+      }
+
       if (method === "POST" && pathname === "/api/litebox/redeem") {
         const ip = getClientIP(req);
         const rl = publicRateLimiter.check(`redeem:${ip}`);

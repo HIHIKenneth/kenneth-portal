@@ -515,7 +515,120 @@ code {
 }
 
 .check-list li { margin-bottom: 8px; }
-.price-cta { margin-top: 18px; }
+.price-cta {
+  margin-top: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Store / Redeem Center */
+.store-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.plan-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow);
+  transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.plan-card:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-2px);
+}
+
+.plan-card.is-featured {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent), var(--shadow);
+}
+
+.plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.plan-card h3 {
+  margin: 0 0 10px;
+  font-size: 17.5px;
+}
+
+.plan-price-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.plan-price {
+  font-size: 30px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+}
+
+.price-original {
+  font-size: 14px;
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.plan-billing {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.plan-card .check-list {
+  margin-bottom: 18px;
+}
+
+.plan-footer {
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.btn-block {
+  width: 100%;
+}
+
+.claimed-code-box {
+  background: var(--bg-muted);
+  border: 1px dashed var(--emerald);
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  margin-bottom: 10px;
+  text-align: center;
+}
+
+.claimed-code-box code {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.inline-link {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.inline-link:hover {
+  text-decoration: underline;
+}
 
 /* Panels, Forms & Tabs */
 .panel {
@@ -900,6 +1013,7 @@ code {
 
 @media (max-width: 860px) {
   .project-grid,
+  .store-grid,
   .principles,
   .pricing-grid,
   .admin-forms-grid {
