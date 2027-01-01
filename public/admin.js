@@ -33,6 +33,7 @@
     paste: "剪贴板",
     bar: "菜单栏",
     rec: "录屏",
+    menu: "右键",
   };
 
   let cachedCodes = [];
