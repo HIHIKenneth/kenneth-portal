@@ -1,0 +1,12 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+data/
+secrets/
+*.pem
+*.key
+*.db
+*.db-wal
+*.db-shm
+node_modules/

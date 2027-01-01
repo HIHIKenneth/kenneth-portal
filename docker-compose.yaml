@@ -1,0 +1,21 @@
+services:
+  kenneth-portal:
+    image: node:22-alpine
+    container_name: kenneth_portal
+    user: "1000:10"
+    restart: unless-stopped
+    working_dir: /app
+    command: ["node", "--no-warnings", "/app/server.mjs"]
+    env_file:
+      - .env
+    environment:
+      TZ: Asia/Shanghai
+      PORT: "8095"
+      DB_PATH: /data/portal.db
+      PRIVATE_KEY_PATH: /secrets/litebox_p256_private.pem
+    ports:
+      - "8095:8095"
+    volumes:
+      - ./app:/app:ro
+      - ./data:/data
+      - ./secrets:/secrets:ro

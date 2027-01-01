@@ -1,0 +1,364 @@
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { PortalDB } from "./lib/db.mjs";
+import {
+  describeFeatures,
+  loadSigningKey,
+  signLiteBoxLicense,
+} from "./lib/license.mjs";
+import {
+  SlidingRateLimiter,
+  clearAdminSessionCookie,
+  createAdminSessionCookie,
+  getClientIP,
+  isAdminAuthenticated,
+  verifyPassword,
+} from "./lib/auth.mjs";
+import {
+  renderActivatePage,
+  renderAdminPage,
+  renderAlbumPage,
+  renderFileRelayPage,
+  renderHomePage,
+  renderLiteBoxPage,
+  renderNotFoundPage,
+} from "./lib/pages.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.join(__dirname, "public");
+
+const MIME_TYPES = {
+  ".css": "text/css; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".ico": "image/x-icon",
+  ".json": "application/json; charset=utf-8",
+};
+
+function sendSecurityHeaders(res, isHtml = false) {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "same-origin");
+  if (isHtml) {
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    );
+  }
+}
+
+function sendHtml(res, status, html) {
+  sendSecurityHeaders(res, true);
+  res.writeHead(status, { "Content-Type": "text/html; charset=utf-8" });
+  res.end(html);
+}
+
+function sendJson(res, status, body, extraHeaders = {}) {
+  sendSecurityHeaders(res, false);
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+    ...extraHeaders,
+  });
+  res.end(JSON.stringify(body));
+}
+
+async function readJsonBody(req, maxBytes = 64 * 1024) {
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > maxBytes) {
+      throw new Error("请求体过大");
+    }
+    chunks.push(chunk);
+  }
+  const text = Buffer.concat(chunks).toString("utf8").trim();
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error("请求数据不是合法 JSON");
+  }
+}
+
+export function createPortalApp(options = {}) {
+  const dbPath = options.dbPath || process.env.DB_PATH || path.join(__dirname, "data", "portal.db");
+  const privateKeyPath = options.privateKeyPath || process.env.PRIVATE_KEY_PATH || "";
+  const adminPassword = options.adminPassword ?? process.env.ADMIN_PASSWORD ?? "";
+  const siteConfig = {
+    siteName: options.siteName || process.env.SITE_NAME || "Kenneth Studio",
+    siteDomain: options.siteDomain || process.env.SITE_DOMAIN || "example.com",
+    liteBoxMacReleaseUrl:
+      options.liteBoxMacReleaseUrl ||
+      process.env.LITEBOX_MAC_RELEASE_URL ||
+      "https://github.com/HIHIKenneth/LiteBox/releases/latest",
+    liteBoxWinRepoUrl:
+      options.liteBoxWinRepoUrl ||
+      process.env.LITEBOX_WIN_REPO_URL ||
+      "https://github.com/HIHIKenneth/LiteBox-Windows",
+    fileRelayRepoUrl: "https://github.com/HIHIKenneth/file-relay",
+    contactHint:
+      options.contactHint ||
+      process.env.CONTACT_HINT ||
+      "购买兑换码或技术咨询，请联系站长获取卡密后在本页自助绑定设备。",
+  };
+
+  const db = new PortalDB(dbPath);
+  const keyPair = loadSigningKey(privateKeyPath);
+  const publicRateLimiter = new SlidingRateLimiter({ windowMs: 60_000, maxAttempts: 25 });
+  const loginRateLimiter = new SlidingRateLimiter({ windowMs: 15 * 60_000, maxAttempts: 10 });
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
+      const pathname = url.pathname.replace(/\/+$/, "") || "/";
+      const method = (req.method || "GET").toUpperCase();
+
+      // Health check
+      if ((method === "GET" || method === "HEAD") && pathname === "/healthz") {
+        return sendJson(res, 200, {
+          ok: true,
+          signingReady: Boolean(keyPair?.privateKey),
+          adminConfigured: Boolean(adminPassword),
+        });
+      }
+
+      // Static assets in /public
+      if (method === "GET" && pathname.startsWith("/public/")) {
+        const rel = pathname.slice("/public/".length);
+        if (!rel || rel.includes("..") || rel.includes("\\")) {
+          return sendHtml(res, 404, renderNotFoundPage(siteConfig));
+        }
+        const filePath = path.join(PUBLIC_DIR, rel);
+        if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+          const ext = path.extname(filePath).toLowerCase();
+          sendSecurityHeaders(res, false);
+          res.writeHead(200, {
+            "Content-Type": MIME_TYPES[ext] || "application/octet-stream",
+            "Cache-Control": "public, max-age=300",
+          });
+          fs.createReadStream(filePath).pipe(res);
+          return;
+        }
+        return sendHtml(res, 404, renderNotFoundPage(siteConfig));
+      }
+
+      // ---- SSR Pages ----
+      if (method === "GET" || method === "HEAD") {
+        if (pathname === "/") {
+          return sendHtml(res, 200, renderHomePage(siteConfig));
+        }
+        if (pathname === "/projects/litebox" || pathname === "/litebox") {
+          return sendHtml(res, 200, renderLiteBoxPage(siteConfig));
+        }
+        if (pathname === "/activate" || pathname === "/projects/litebox/activate") {
+          return sendHtml(
+            res,
+            200,
+            renderActivatePage(siteConfig, {
+              signingReady: Boolean(keyPair?.privateKey),
+              initialMid: url.searchParams.get("mid") || "",
+              initialPlatform: url.searchParams.get("platform") || "",
+              initialFeature: url.searchParams.get("feature") || "",
+            })
+          );
+        }
+        if (pathname === "/projects/album" || pathname === "/album") {
+          return sendHtml(res, 200, renderAlbumPage(siteConfig));
+        }
+        if (pathname === "/projects/file-relay" || pathname === "/file-relay") {
+          return sendHtml(res, 200, renderFileRelayPage(siteConfig));
+        }
+        if (pathname === "/admin") {
+          return sendHtml(
+            res,
+            200,
+            renderAdminPage(siteConfig, {
+              authenticated: isAdminAuthenticated(db, req),
+              signingReady: Boolean(keyPair?.privateKey),
+              adminConfigured: Boolean(adminPassword),
+            })
+          );
+        }
+      }
+
+      // ---- Public LiteBox Activation APIs ----
+      if (method === "POST" && pathname === "/api/litebox/redeem") {
+        const ip = getClientIP(req);
+        const rl = publicRateLimiter.check(`redeem:${ip}`);
+        if (!rl.allowed) {
+          return sendJson(res, 429, {
+            ok: false,
+            error: `请求过于频繁，请 ${rl.retryAfterSec} 秒后再试`,
+          });
+        }
+        if (!keyPair?.privateKey) {
+          return sendJson(res, 503, { ok: false, error: "发码签名服务暂未就绪，请联系站长" });
+        }
+        const body = await readJsonBody(req);
+        const result = db.redeemCode({
+          rawCode: body.code,
+          rawMid: body.mid,
+          platform: body.platform,
+          privateKey: keyPair.privateKey,
+        });
+        if (!result.ok) {
+          return sendJson(res, result.httpStatus || 400, { ok: false, error: result.error });
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          reused: result.reused,
+          code: result.code,
+          mid: result.mid,
+          features: result.features,
+          featureNames: describeFeatures(result.features),
+          token: result.token,
+          redeemedAt: result.redeemed_at,
+        });
+      }
+
+      if (method === "POST" && pathname === "/api/litebox/recover") {
+        const ip = getClientIP(req);
+        const rl = publicRateLimiter.check(`recover:${ip}`);
+        if (!rl.allowed) {
+          return sendJson(res, 429, {
+            ok: false,
+            error: `请求过于频繁，请 ${rl.retryAfterSec} 秒后再试`,
+          });
+        }
+        const body = await readJsonBody(req);
+        const result = db.recoverByCode({ rawCode: body.code, rawMid: body.mid });
+        if (!result.ok) {
+          return sendJson(res, result.httpStatus || 400, { ok: false, error: result.error });
+        }
+        return sendJson(res, 200, {
+          ok: true,
+          code: result.code,
+          mid: result.mid,
+          features: result.features,
+          featureNames: describeFeatures(result.features),
+          token: result.token,
+          redeemedAt: result.redeemed_at,
+        });
+      }
+
+      // ---- Admin Auth & Management APIs ----
+      if (method === "POST" && pathname === "/api/admin/login") {
+        if (!adminPassword) {
+          return sendJson(res, 503, { ok: false, error: "服务端未设置 ADMIN_PASSWORD，管理后台已禁用" });
+        }
+        const ip = getClientIP(req);
+        const rl = loginRateLimiter.check(`login:${ip}`);
+        if (!rl.allowed) {
+          return sendJson(res, 429, {
+            ok: false,
+            error: `登录失败次数过多，请 ${Math.ceil(rl.retryAfterSec / 60)} 分钟后再试`,
+          });
+        }
+        const body = await readJsonBody(req);
+        if (!verifyPassword(String(body.password || ""), adminPassword)) {
+          return sendJson(res, 401, { ok: false, error: "管理员密码错误" });
+        }
+        loginRateLimiter.reset(`login:${ip}`);
+        const cookie = createAdminSessionCookie(db, req);
+        return sendJson(res, 200, { ok: true }, { "Set-Cookie": cookie });
+      }
+
+      if (method === "POST" && pathname === "/api/admin/logout") {
+        const cookie = clearAdminSessionCookie(db, req);
+        return sendJson(res, 200, { ok: true }, { "Set-Cookie": cookie });
+      }
+
+      if (pathname.startsWith("/api/admin/")) {
+        if (!isAdminAuthenticated(db, req)) {
+          return sendJson(res, 401, { ok: false, error: "请先登录管理员后台" });
+        }
+        if (method !== "GET" && req.headers["x-requested-with"] !== "fetch") {
+          return sendJson(res, 403, { ok: false, error: "缺少安全请求头" });
+        }
+
+        if (method === "GET" && pathname === "/api/admin/overview") {
+          const status = url.searchParams.get("status") || "";
+          const query = url.searchParams.get("q") || "";
+          return sendJson(res, 200, {
+            ok: true,
+            signingReady: Boolean(keyPair?.privateKey),
+            stats: db.getStats(),
+            codes: db.listRedeemCodes({ status, query, limit: 200 }),
+            directLicenses: db.listDirectLicenses(50),
+          });
+        }
+
+        if (method === "POST" && pathname === "/api/admin/codes/generate") {
+          const body = await readJsonBody(req);
+          const created = db.createRedeemCodes({
+            features: body.features,
+            count: body.count,
+            channel: body.channel,
+            note: body.note,
+          });
+          return sendJson(res, 200, { ok: true, created });
+        }
+
+        if (method === "POST" && pathname === "/api/admin/codes/revoke") {
+          const body = await readJsonBody(req);
+          const result = db.revokeCode(body.code);
+          if (!result.ok) {
+            return sendJson(res, result.httpStatus || 400, { ok: false, error: result.error });
+          }
+          return sendJson(res, 200, { ok: true, code: result.code });
+        }
+
+        if (method === "POST" && pathname === "/api/admin/licenses/issue") {
+          if (!keyPair?.privateKey) {
+            return sendJson(res, 503, { ok: false, error: "服务端未挂载签名私钥" });
+          }
+          const body = await readJsonBody(req);
+          const { token, payload } = signLiteBoxLicense({
+            mid: body.mid,
+            features: body.features,
+            orderRef: body.orderRef || `DIRECT${Date.now()}`,
+            privateKey: keyPair.privateKey,
+          });
+          const record = db.recordDirectLicense({
+            mid: payload.mid,
+            features: payload.f,
+            orderRef: payload.ord,
+            note: body.note,
+            token,
+          });
+          return sendJson(res, 200, {
+            ok: true,
+            record,
+            featureNames: describeFeatures(payload.f),
+          });
+        }
+      }
+
+      return sendHtml(res, 404, renderNotFoundPage(siteConfig));
+    } catch (err) {
+      const msg = err?.message || "服务内部错误";
+      if ((req.url || "").startsWith("/api/")) {
+        return sendJson(res, 400, { ok: false, error: msg });
+      }
+      return sendHtml(res, 500, renderNotFoundPage(siteConfig, "500 · 服务异常", msg));
+    }
+  });
+
+  return { server, db, keyPair };
+}
+
+// Direct CLI entrypoint
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const port = Number(process.env.PORT || 8095);
+  const host = process.env.HOST || "0.0.0.0";
+  const { server, keyPair } = createPortalApp();
+  server.listen(port, host, () => {
+    console.log(`[kenneth-portal] listening on http://${host}:${port}`);
+    console.log(`[kenneth-portal] signing key: ${keyPair ? "loaded (P-256)" : "NOT configured"}`);
+  });
+}
