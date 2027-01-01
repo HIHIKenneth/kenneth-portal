@@ -44,6 +44,7 @@ test("Portal end-to-end: SSR pages, admin code generation, self-service redeem/r
       "/activate?mid=LBX4-9K2P-7M8Q&platform=macos&feature=rec",
       "/admin",
       "/public/style.css",
+      "/public/site.js",
       "/public/store.js",
       "/public/activate.js",
       "/public/admin.js",

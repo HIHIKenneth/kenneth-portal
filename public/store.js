@@ -8,10 +8,6 @@
   const copyBtn = document.getElementById("copyClaimedCodeBtn");
   const goActivateLink = document.getElementById("goActivateWithCodeLink");
 
-  const pageParams = new URLSearchParams(window.location.search);
-  const carryMid = pageParams.get("mid") || "";
-  const carryPlatform = pageParams.get("platform") || "";
-
   function showErr(msg) {
     if (!errorBox) return;
     if (!msg) {
@@ -48,11 +44,13 @@
         resPlanName.textContent = `${data.plan.name}（暂定 ¥${data.plan.price}）`;
         resFeatures.textContent = (data.featureNames || []).join("、");
 
-        const nextParams = new URLSearchParams();
-        nextParams.set("code", data.code);
-        if (carryMid) nextParams.set("mid", carryMid);
-        if (carryPlatform) nextParams.set("platform", carryPlatform);
-        goActivateLink.href = `/activate?${nextParams.toString()}`;
+        const ctxApi = window.KennethPortalContext;
+        if (ctxApi) {
+          ctxApi.setCode(data.code);
+          goActivateLink.href = ctxApi.decorateUrl("/activate", { code: data.code });
+        } else {
+          goActivateLink.href = `/activate?code=${encodeURIComponent(data.code)}`;
+        }
 
         resultBox.hidden = false;
         resultBox.scrollIntoView({ behavior: "smooth", block: "nearest" });

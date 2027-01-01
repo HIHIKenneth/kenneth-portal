@@ -147,6 +147,65 @@ code {
   font-weight: 600;
 }
 
+.device-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--emerald-soft);
+  border: 1px solid color-mix(in srgb, var(--emerald) 30%, transparent);
+  border-radius: 999px;
+  padding: 3px 6px 3px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.device-pill[hidden] {
+  display: none;
+}
+
+.device-pill a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.device-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--emerald);
+}
+
+.device-pill-label {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.device-pill code {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: var(--emerald);
+  font-weight: 650;
+  font-size: 12px;
+}
+
+.device-pill-clear {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 4px;
+  border-radius: 50%;
+}
+
+.device-pill-clear:hover {
+  color: var(--text);
+  background: var(--bg-muted);
+}
+
 .site-main { flex: 1; }
 
 /* Hero */
