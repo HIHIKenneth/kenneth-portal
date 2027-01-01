@@ -259,6 +259,25 @@ test("Portal end-to-end: SSR pages, admin code generation, self-service redeem/r
     assert.deepEqual(forwarded, Buffer.from([0x00, 0x00, 0x00, 0x03, 0x11, 0xaa, 0xbb]));
     clientWs.close();
     hostWs.close();
+
+    // 14. Standalone /remote PWA web client page + static assets + CSP
+    const remoteRes = await fetch(`${baseUrl}/remote`);
+    assert.equal(remoteRes.status, 200);
+    const remoteCsp = remoteRes.headers.get("content-security-policy") || "";
+    assert.match(remoteCsp, /connect-src 'self' ws: wss:/);
+    const remoteHtml = await remoteRes.text();
+    assert.match(remoteHtml, /\/public\/remote\.js/);
+    assert.match(remoteHtml, /\/public\/remote-manifest\.json/);
+
+    const manifestRes = await fetch(`${baseUrl}/public/remote-manifest.json`);
+    assert.equal(manifestRes.status, 200);
+    const manifestJson = await manifestRes.json();
+    assert.equal(manifestJson.start_url, "/remote");
+    assert.equal(manifestJson.display, "standalone");
+
+    const jsRes = await fetch(`${baseUrl}/public/remote.js`);
+    assert.equal(jsRes.status, 200);
+    assert.match(await jsRes.text(), /VideoDecoder/);
   } finally {
     await new Promise((resolve) => server.close(resolve));
     db.close();

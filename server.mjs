@@ -29,6 +29,7 @@ import {
   renderRecoverPage,
   renderStorePage,
 } from "./lib/pages.mjs";
+import { renderRemotePage } from "./lib/remote-page.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -49,20 +50,21 @@ const DOWNLOAD_MIME_TYPES = {
   ".pkg": "application/octet-stream",
 };
 
-function sendSecurityHeaders(res, isHtml = false) {
+function sendSecurityHeaders(res, isHtml = false, customCsp = null) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Referrer-Policy", "same-origin");
   if (isHtml) {
     res.setHeader(
       "Content-Security-Policy",
-      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+      customCsp ||
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     );
   }
 }
 
-function sendHtml(res, status, html) {
-  sendSecurityHeaders(res, true);
+function sendHtml(res, status, html, customCsp = null) {
+  sendSecurityHeaders(res, true, customCsp);
   res.writeHead(status, { "Content-Type": "text/html; charset=utf-8" });
   res.end(html);
 }
@@ -246,6 +248,14 @@ export function createPortalApp(options = {}) {
         }
         if (pathname === "/projects/file-relay" || pathname === "/file-relay") {
           return sendHtml(res, 200, renderFileRelayPage(siteConfig));
+        }
+        if (pathname === "/remote") {
+          return sendHtml(
+            res,
+            200,
+            renderRemotePage(siteConfig),
+            "default-src 'self'; connect-src 'self' ws: wss:; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+          );
         }
         if (pathname === "/admin") {
           return sendHtml(
