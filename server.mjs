@@ -41,6 +41,13 @@ const MIME_TYPES = {
   ".json": "application/json; charset=utf-8",
 };
 
+const DOWNLOAD_MIME_TYPES = {
+  ".dmg": "application/x-apple-diskimage",
+  ".zip": "application/zip",
+  ".exe": "application/vnd.microsoft.portable-executable",
+  ".pkg": "application/octet-stream",
+};
+
 function sendSecurityHeaders(res, isHtml = false) {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
@@ -90,23 +97,21 @@ async function readJsonBody(req, maxBytes = 64 * 1024) {
 
 export function createPortalApp(options = {}) {
   const dbPath = options.dbPath || process.env.DB_PATH || path.join(__dirname, "data", "portal.db");
+  const downloadsDir =
+    options.downloadsDir || process.env.DOWNLOADS_DIR || path.join(path.dirname(dbPath), "downloads");
   const privateKeyPath = options.privateKeyPath || process.env.PRIVATE_KEY_PATH || "";
   const adminPassword = options.adminPassword ?? process.env.ADMIN_PASSWORD ?? "";
   const siteConfig = {
     siteName: options.siteName || process.env.SITE_NAME || "Kenneth Studio",
     siteDomain: options.siteDomain || process.env.SITE_DOMAIN || "example.com",
-    liteBoxMacReleaseUrl:
-      options.liteBoxMacReleaseUrl ||
-      process.env.LITEBOX_MAC_RELEASE_URL ||
-      "https://github.com/HIHIKenneth/LiteBox/releases/latest",
-    liteBoxWinRepoUrl:
-      options.liteBoxWinRepoUrl ||
-      process.env.LITEBOX_WIN_REPO_URL ||
-      "https://github.com/HIHIKenneth/LiteBox-Windows",
-    contactHint:
-      options.contactHint ||
-      process.env.CONTACT_HINT ||
-      "购买兑换码或技术咨询，请联系站长获取卡密后在本页自助绑定设备。",
+    liteBoxMacDownloadUrl:
+      options.liteBoxMacDownloadUrl ||
+      process.env.LITEBOX_MAC_DOWNLOAD_URL ||
+      "/downloads/LiteBox-1.0.0-arm64.dmg",
+    liteBoxWinDownloadUrl:
+      options.liteBoxWinDownloadUrl ||
+      process.env.LITEBOX_WIN_DOWNLOAD_URL ||
+      "/downloads/LiteBox-1.0.0-win-x64-portable.zip",
   };
 
   const db = new PortalDB(dbPath);
@@ -152,6 +157,41 @@ export function createPortalApp(options = {}) {
           return;
         }
         return sendHtml(res, 404, renderNotFoundPage(siteConfig));
+      }
+
+      // Direct installer downloads in /data/downloads (strictly allowlisted extensions, no path traversal)
+      if ((method === "GET" || method === "HEAD") && pathname.startsWith("/downloads/")) {
+        const name = decodeURIComponent(pathname.slice("/downloads/".length));
+        if (!name || name.includes("/") || name.includes("\\") || name.includes("..")) {
+          return sendHtml(res, 404, renderNotFoundPage(siteConfig));
+        }
+        const ext = path.extname(name).toLowerCase();
+        const mime = DOWNLOAD_MIME_TYPES[ext];
+        if (!mime) {
+          return sendHtml(res, 404, renderNotFoundPage(siteConfig));
+        }
+        const filePath = path.join(downloadsDir, name);
+        if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+          return sendHtml(
+            res,
+            404,
+            renderNotFoundPage(siteConfig, "安装包暂未上传", `未找到下载文件 ${name}，请稍后再试。`)
+          );
+        }
+        const stat = fs.statSync(filePath);
+        sendSecurityHeaders(res, false);
+        res.writeHead(200, {
+          "Content-Type": mime,
+          "Content-Length": String(stat.size),
+          "Content-Disposition": `attachment; filename="${name.replace(/"/g, "")}"`,
+          "Cache-Control": "public, max-age=3600",
+        });
+        if (method === "HEAD") {
+          res.end();
+          return;
+        }
+        fs.createReadStream(filePath).pipe(res);
+        return;
       }
 
       // ---- SSR Pages ----

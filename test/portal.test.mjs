@@ -14,9 +14,13 @@ test("Portal end-to-end: SSR pages, admin code generation, self-service redeem/r
 
   const { privateKey, publicKey } = crypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   fs.writeFileSync(privPath, privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
+  const downloadsDir = path.join(tmpDir, "downloads");
+  fs.mkdirSync(downloadsDir, { recursive: true });
+  fs.writeFileSync(path.join(downloadsDir, "LiteBox-1.0.0-arm64.dmg"), "dummy-dmg");
 
   const { server, db } = createPortalApp({
     dbPath,
+    downloadsDir,
     privateKeyPath: privPath,
     adminPassword: "super-secret-test-pass",
   });
@@ -52,6 +56,7 @@ test("Portal end-to-end: SSR pages, admin code generation, self-service redeem/r
       "/public/store.js",
       "/public/activate.js",
       "/public/admin.js",
+      "/downloads/LiteBox-1.0.0-arm64.dmg",
     ]) {
       const r = await fetch(`${baseUrl}${route}`);
       assert.equal(r.status, 200, `Expected 200 for ${route}`);
