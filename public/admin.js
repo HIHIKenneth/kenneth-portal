@@ -35,6 +35,7 @@
     rec: "录屏",
     menu: "右键",
     md: "MD阅读",
+    remote: "远程控制",
   };
 
   let cachedCodes = [];

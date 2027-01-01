@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PortalDB } from "./lib/db.mjs";
+import { attachRemoteRelay } from "./lib/ws-relay.mjs";
 import {
   describeFeatures,
   loadSigningKey,
@@ -467,7 +468,8 @@ export function createPortalApp(options = {}) {
     }
   });
 
-  return { server, db, keyPair };
+  const relay = attachRemoteRelay(server);
+  return { server, db, keyPair, relay };
 }
 
 // Direct CLI entrypoint

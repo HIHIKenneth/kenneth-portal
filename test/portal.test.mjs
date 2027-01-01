@@ -222,6 +222,43 @@ test("Portal end-to-end: SSR pages, admin code generation, self-service redeem/r
     assert.equal(verifiedRec.valid, true);
     assert.deepEqual(verifiedRec.payload.f, ["rec"]);
     assert.equal(verifiedRec.payload.mid, "REC1-2222-3333");
+
+    // 13. WebSocket /ws/remote 9-digit relay pairing + binary frame forwarding
+    const wsUrlBase = `ws://127.0.0.1:${addr.port}/ws/remote`;
+    const hostWs = new WebSocket(`${wsUrlBase}?code=842917305&role=host`);
+    await new Promise((resolve, reject) => {
+      hostWs.addEventListener("message", (ev) => {
+        if (typeof ev.data === "string" && ev.data.includes("relay_registered")) resolve();
+      }, { once: true });
+      hostWs.addEventListener("error", reject, { once: true });
+    });
+
+    const clientWs = new WebSocket(`${wsUrlBase}?code=842917305&role=client`);
+    const hostPaired = new Promise((resolve) => {
+      hostWs.addEventListener("message", (ev) => {
+        if (typeof ev.data === "string" && ev.data.includes("relay_paired")) resolve();
+      });
+    });
+    const clientPaired = new Promise((resolve) => {
+      clientWs.addEventListener("message", (ev) => {
+        if (typeof ev.data === "string" && ev.data.includes("relay_paired")) resolve();
+      });
+    });
+    await Promise.all([hostPaired, clientPaired]);
+
+    const receivedByClient = new Promise((resolve) => {
+      clientWs.addEventListener("message", async (ev) => {
+        if (typeof ev.data !== "string") {
+          const ab = ev.data instanceof Blob ? await ev.data.arrayBuffer() : ev.data;
+          resolve(Buffer.from(ab));
+        }
+      });
+    });
+    hostWs.send(new Uint8Array([0x00, 0x00, 0x00, 0x03, 0x11, 0xaa, 0xbb]));
+    const forwarded = await receivedByClient;
+    assert.deepEqual(forwarded, Buffer.from([0x00, 0x00, 0x00, 0x03, 0x11, 0xaa, 0xbb]));
+    clientWs.close();
+    hostWs.close();
   } finally {
     await new Promise((resolve) => server.close(resolve));
     db.close();
