@@ -36,6 +36,7 @@
     menu: "右键",
     md: "MD阅读",
     remote: "远程控制",
+    launch: "启动台",
   };
 
   let cachedCodes = [];
