@@ -260,6 +260,30 @@ export function createPortalApp(options = {}) {
         }
       }
 
+      // ---- Public LiteBox Version Endpoint (for on-demand Update Checker) ----
+      if (method === "GET" && pathname === "/api/litebox/version") {
+        const platform = (url.searchParams.get("platform") || "macos").toLowerCase();
+        const isWin = platform === "windows" || platform === "win";
+        const versionInfo = isWin
+          ? {
+              ok: true,
+              platform: "windows",
+              version: process.env.LITEBOX_WIN_VERSION || "1.0.0",
+              commit: process.env.LITEBOX_WIN_COMMIT || "",
+              notes: process.env.LITEBOX_WIN_NOTES || "LiteBox Windows 正式版（截图贴图 OCR + 剪贴板历史 + 屏幕录制 + LiteRemote 远程控制与 Agent CLI 接管）",
+              downloadUrl: `${siteConfig.siteUrl}/projects/litebox`,
+            }
+          : {
+              ok: true,
+              platform: "macos",
+              version: process.env.LITEBOX_MAC_VERSION || "1.0.0",
+              commit: process.env.LITEBOX_MAC_COMMIT || "",
+              notes: process.env.LITEBOX_MAC_NOTES || "LiteBox macOS 正式版（全功能效率工具箱，含 LiteRemote 与 LiteLaunch 应用启动台）",
+              downloadUrl: `${siteConfig.siteUrl}/projects/litebox`,
+            };
+        return sendJson(res, 200, versionInfo);
+      }
+
       // ---- Public LiteBox Store & Activation APIs ----
       if (method === "POST" && pathname === "/api/litebox/plans/claim") {
         if (!selfClaimEnabled) {
