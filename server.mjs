@@ -107,11 +107,15 @@ export function createPortalApp(options = {}) {
     liteBoxMacDownloadUrl:
       options.liteBoxMacDownloadUrl ||
       process.env.LITEBOX_MAC_DOWNLOAD_URL ||
-      "/downloads/LiteBox-1.0.0-arm64.dmg",
+      "https://github.com/HIHIKenneth/LiteBox-Releases/releases/latest/download/LiteBox-1.0.0-arm64.dmg",
     liteBoxWinDownloadUrl:
       options.liteBoxWinDownloadUrl ||
       process.env.LITEBOX_WIN_DOWNLOAD_URL ||
-      "/downloads/LiteBox-1.0.0-win-x64-portable.zip",
+      "https://github.com/HIHIKenneth/LiteBox-Releases/releases/latest/download/LiteBox-1.0.0-win-x64-portable.zip",
+    liteBoxReleasesPageUrl:
+      options.liteBoxReleasesPageUrl ||
+      process.env.LITEBOX_RELEASES_PAGE_URL ||
+      "https://github.com/HIHIKenneth/LiteBox-Releases/releases",
   };
 
   const db = new PortalDB(dbPath);
