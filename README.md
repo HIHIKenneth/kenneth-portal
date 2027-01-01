@@ -8,7 +8,7 @@
 - `/projects/litebox` — LiteBox 桌面效率工具箱独立介绍页 & 下载入口
 - `/activate`（同 `/projects/litebox/activate`）— LiteBox 离线激活中心（支持自动接收客户端跳转携带的 `?mid=...&platform=...&feature=...`，凭兑换码绑定设备签发 `LBX1...` 及随时找回）
 - `/projects/album` — 私人云相册独立介绍页（仅介绍，不暴露私有访问地址）
-- `/projects/file-relay` — FileRelay 文件中转站独立介绍页 & GitHub 开源自托管入口（不暴露私有实例地址）
+- `/projects/file-relay` — FileRelay 文件中转站独立介绍页（仅介绍，不暴露私有地址与源码）
 - `/admin` — 管理员后台（密码登录保护，支持批量生成兑换码、按设备码人工直发、筛选核销记录、作废未用卡密）
 - `/healthz` — 健康检查接口
 

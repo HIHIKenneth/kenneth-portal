@@ -100,7 +100,6 @@ export function createPortalApp(options = {}) {
       options.liteBoxWinRepoUrl ||
       process.env.LITEBOX_WIN_REPO_URL ||
       "https://github.com/HIHIKenneth/LiteBox-Windows",
-    fileRelayRepoUrl: "https://github.com/HIHIKenneth/file-relay",
     contactHint:
       options.contactHint ||
       process.env.CONTACT_HINT ||
