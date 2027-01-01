@@ -135,7 +135,7 @@ test("Portal end-to-end: SSR pages, admin code generation, self-service redeem/r
     });
     assert.equal(hijackRes.status, 409);
 
-    // 9. Recover by code1
+    // 9. Recover by code1 AND recover by device code alone (without redeem code)
     const recoverRes = await fetch(`${baseUrl}/api/litebox/recover`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -144,6 +144,16 @@ test("Portal end-to-end: SSR pages, admin code generation, self-service redeem/r
     assert.equal(recoverRes.status, 200);
     const recoverData = await recoverRes.json();
     assert.equal(recoverData.token, redeemData.token);
+
+    const recoverByMidRes = await fetch(`${baseUrl}/api/litebox/recover`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mid: "LBX4-9K2P-7M8Q" }),
+    });
+    assert.equal(recoverByMidRes.status, 200);
+    const recoverByMidData = await recoverByMidRes.json();
+    assert.equal(recoverByMidData.token, redeemData.token);
+    assert.equal(recoverByMidData.licenses.length, 1);
 
     // 10. Revoke unused code2 and confirm it cannot be redeemed
     const revokeRes = await fetch(`${baseUrl}/api/admin/codes/revoke`, {

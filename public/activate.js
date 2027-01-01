@@ -11,6 +11,7 @@
   const resultTitle = document.getElementById("resultTitle");
   const copyTokenBtn = document.getElementById("copyTokenBtn");
   const downloadLicenseBtn = document.getElementById("downloadLicenseBtn");
+  const extraLicensesWrap = document.getElementById("extraLicensesWrap");
 
   let latestResult = null;
 
@@ -41,12 +42,60 @@
 
   function showResult(data, mode) {
     latestResult = data;
-    resMid.textContent = data.mid || "";
-    resFeatures.textContent = (data.featureNames || data.features || []).join("、");
-    resToken.value = data.token || "";
+    const list = Array.isArray(data.licenses) && data.licenses.length ? data.licenses : [data];
+    const first = list[0];
+    resMid.textContent = first.mid || data.mid || "";
+    resFeatures.textContent = (first.featureNames || first.features || []).join("、");
+    resToken.value = first.token || data.token || "";
+
+    if (extraLicensesWrap) {
+      extraLicensesWrap.innerHTML = "";
+      if (list.length > 1) {
+        const title = document.createElement("p");
+        title.className = "field-hint";
+        title.textContent = `该设备共找回 ${list.length} 份离线激活码（上方为最新一份，其余 ${list.length - 1} 份如下，可逐个导入叠加）：`;
+        extraLicensesWrap.appendChild(title);
+
+        list.slice(1).forEach((item) => {
+          const card = document.createElement("div");
+          card.className = "extra-license-item";
+          const head = document.createElement("div");
+          head.className = "output-bar";
+          const lbl = document.createElement("span");
+          lbl.textContent = (item.featureNames || item.features || []).join("、");
+          const cbtn = document.createElement("button");
+          cbtn.type = "button";
+          cbtn.className = "btn btn-secondary btn-sm";
+          cbtn.textContent = "复制此激活码";
+          cbtn.addEventListener("click", async () => {
+            try {
+              await navigator.clipboard.writeText(item.token);
+              cbtn.textContent = "已复制 ✓";
+              setTimeout(() => { cbtn.textContent = "复制此激活码"; }, 1600);
+            } catch {
+              window.prompt("请复制激活码：", item.token);
+            }
+          });
+          head.append(lbl, cbtn);
+          const ta = document.createElement("textarea");
+          ta.className = "token-box";
+          ta.readOnly = true;
+          ta.rows = 3;
+          ta.value = item.token;
+          card.append(head, ta);
+          extraLicensesWrap.appendChild(card);
+        });
+        extraLicensesWrap.hidden = false;
+      } else {
+        extraLicensesWrap.hidden = true;
+      }
+    }
+
     if (mode === "recover") {
-      resultBadge.textContent = "已找回激活码";
-      resultTitle.textContent = "已取回该兑换码对应的离线激活码";
+      resultBadge.textContent = list.length > 1 ? `已找回 ${list.length} 份激活码` : "已找回激活码";
+      resultTitle.textContent = list.length > 1
+        ? `已找回该设备绑定的全部 ${list.length} 份离线激活码`
+        : "已取回对应的离线激活码";
     } else if (data.reused) {
       resultBadge.textContent = "同设备已绑定";
       resultTitle.textContent = "该兑换码此前已绑定到本设备，已为你重新取回激活码";

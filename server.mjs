@@ -290,14 +290,22 @@ export function createPortalApp(options = {}) {
         if (!result.ok) {
           return sendJson(res, result.httpStatus || 400, { ok: false, error: result.error });
         }
+        const licenses = (result.licenses || []).map((item) => ({
+          mid: item.mid,
+          features: item.features,
+          featureNames: describeFeatures(item.features),
+          token: item.token,
+          redeemedAt: item.redeemed_at,
+        }));
         return sendJson(res, 200, {
           ok: true,
-          code: result.code,
+          code: result.code || "",
           mid: result.mid,
           features: result.features,
           featureNames: describeFeatures(result.features),
           token: result.token,
           redeemedAt: result.redeemed_at,
+          licenses,
         });
       }
 
