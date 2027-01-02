@@ -318,6 +318,7 @@
         <div class="brand-dot">FR</div>
         <span>FileRelay</span>
         <span id="hostBadge" class="badge blue">中转服务</span>
+        <a id="pubUrlBadge" href="#" target="_blank" rel="noopener" class="badge green" style="display:none;text-decoration:none" title="点击打开外网 HTTPS 地址">外网已就绪 ↗</a>
       </div>
       <div class="top-actions">
         <a href="/remote" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="text-decoration:none" title="打开同款 LiteRemote 网页远控">🖥️ 网页远控</a>
@@ -423,9 +424,47 @@
       rawEntries: [],
       blobCache: new Map(),
       pollTimer: null,
+      hubInfo: { lanUrl: "", publicUrl: "" },
     };
 
     const $ = id => document.getElementById(id);
+
+    function isPrivateHost(urlStr) {
+      try {
+        const h = new URL(urlStr).hostname.toLowerCase();
+        if (h === "localhost" || h === "127.0.0.1" || h.endsWith(".local")) return true;
+        if (h.startsWith("192.168.") || h.startsWith("10.")) return true;
+        if (h.startsWith("172.")) {
+          const b = parseInt(h.split(".")[1] || "0", 10);
+          if (b >= 16 && b <= 31) return true;
+        }
+        if (h.startsWith("100.")) {
+          const b = parseInt(h.split(".")[1] || "0", 10);
+          if (b >= 64 && b <= 127) return true;
+        }
+        return false;
+      } catch { return false; }
+    }
+
+    async function refreshHubInfo() {
+      try {
+        const r = await fetch("/api/hub/info", { cache: "no-store" });
+        if (!r.ok) return;
+        const j = await r.json();
+        state.hubInfo = { lanUrl: j.lanUrl || "", publicUrl: j.publicUrl || "" };
+        const badge = $("pubUrlBadge");
+        if (badge) {
+          if (state.hubInfo.publicUrl) {
+            badge.href = state.hubInfo.publicUrl;
+            badge.textContent = "外网: " + state.hubInfo.publicUrl.replace(/^https?:\/\//, "") + " ↗";
+            badge.style.display = "inline-flex";
+          } else {
+            badge.style.display = "none";
+          }
+        }
+      } catch {}
+    }
+    refreshHubInfo();
 
     function toast(msg) {
       const el = $("toast");
@@ -1033,10 +1072,22 @@
       } catch (e) { toast(e.message); }
     };
     $("copyInviteBtn").onclick = async () => {
+      await refreshHubInfo();
+      let primaryUrl = location.origin;
+      let fallbackUrl = "";
+      const lan = (state.hubInfo.lanUrl || "").replace(/\/+$/, "");
+      const pub = (state.hubInfo.publicUrl || "").replace(/\/+$/, "");
+      if (isPrivateHost(location.origin)) {
+        primaryUrl = location.origin;
+        fallbackUrl = pub && pub !== primaryUrl ? pub : "";
+      } else {
+        primaryUrl = lan || location.origin;
+        fallbackUrl = lan ? location.origin : (pub && pub !== primaryUrl ? pub : "");
+      }
       const payload = {
         v: 1,
-        url: location.origin,
-        fallbackUrl: "",
+        url: primaryUrl,
+        fallbackUrl,
         username: state.username,
         password: state.password,
         project: state.currentProject || "litebox-clipboard",
@@ -1047,7 +1098,8 @@
       const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
       const code = `litebox-relay://${b64}`;
       const ok = await copyText(code);
-      toast(ok ? "已复制 LiteBox 连接口令，可在另一台电脑一键导入" : code);
+      const hint = fallbackUrl ? "（已自动包含内网 + 外网双地址）" : "";
+      toast(ok ? `已复制 LiteBox 连接口令${hint}，可在「我的设备」一键导入` : code);
     };
     $("newProjBtn").onclick = async () => {
       const name = prompt("请输入新项目名称（仅限中英文、数字、-、_）：");

@@ -11,7 +11,14 @@ services:
       - RELAY_USER=${RELAY_USER:-admin}
       - RELAY_PASSWORD=${RELAY_PASSWORD:-ChangeMe123456}
       - RETENTION_DAYS=${RETENTION_DAYS:-7}
-      - HOST_NAME=${HOST_NAME:-My-NAS-FileRelay}
+      - HOST_NAME=${HOST_NAME:-My-NAS-Hub}
       - DATA_DIR=/data
+      # ─── 外网访问配置（三选一，开启后扫描局域网和复制口令会自动同时带入内网+外网双地址）───
+      # 1. 已有自己的 HTTPS 域名（Nginx / FRP / 已有 Tunnel）：直接填你的外网地址
+      - PUBLIC_URL=${PUBLIC_URL:-}
+      # 2. 零域名免费公网穿透：改成 true 自动拉起免登录 Cloudflare Quick Tunnel
+      - ENABLE_QUICK_TUNNEL=${ENABLE_QUICK_TUNNEL:-false}
+      # 3. 固定域名 Cloudflare Tunnel：填入 Token 并配合上方 PUBLIC_URL
+      - CF_TUNNEL_TOKEN=${CF_TUNNEL_TOKEN:-}
     volumes:
       - ./data:/data
