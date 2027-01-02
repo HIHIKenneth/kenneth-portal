@@ -168,10 +168,22 @@ export function createPortalApp(options = {}) {
         return sendHtml(res, 404, renderNotFoundPage(siteConfig));
       }
 
-      // Dynamic zero-dependency FileRelay Lite self-hosting bundle (.zip)
+      // Dynamic zero-dependency LiteBox Hub self-hosting bundle (.zip: FileRelay + /ws/remote + /remote)
       if ((method === "GET" || method === "HEAD") && pathname === "/downloads/filerelay-lite-deploy.zip") {
         const bundleDir = path.join(__dirname, "lib", "filerelay-lite");
-        const bundleFiles = ["docker-compose.yml", "Dockerfile", "server.mjs", "local_relay_ui.html", "README.md"];
+        const bundleFiles = [
+          "docker-compose.yml",
+          "Dockerfile",
+          "server.mjs",
+          "ws-relay.mjs",
+          "local_relay_ui.html",
+          "remote.html",
+          "remote.css",
+          "remote.js",
+          "remote-manifest.json",
+          "remote-icon.svg",
+          "README.md",
+        ];
         const entries = bundleFiles
           .map((fn) => {
             const fp = path.join(bundleDir, fn);
