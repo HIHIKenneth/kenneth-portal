@@ -48,10 +48,10 @@
   const touchModeSeg = $("touchModeSeg");
   const swapCmdCtrlBtn = $("swapCmdCtrlBtn");
   const shortcutBarBtn = $("shortcutBarBtn");
+  const cleanModeBtn = $("cleanModeBtn");
   const privacyBtn = $("privacyBtn");
   const textInputBtn = $("textInputBtn");
   const sendClipBtn = $("sendClipBtn");
-  const fullscreenBtn = $("fullscreenBtn");
   const keyframeBtn = $("keyframeBtn");
   const lockBtn = $("lockBtn");
   const disconnectBtn = $("disconnectBtn");
@@ -77,6 +77,7 @@
   let swapCmdCtrl = false;
   let touchMode = "trackpad"; // "trackpad" | "direct"
   let shortcutBarVisible = true;
+  let cleanMode = false;
   let videoWidth = 1920;
   let videoHeight = 1080;
 
@@ -828,6 +829,8 @@
   function cleanupSession(returnToLogin = true) {
     releaseDragLock(true, true);
     ignoreNextPointerUp = false;
+    cleanMode = false;
+    floatingOrb.classList.remove("clean-mode");
     isConnected = false;
     stopTelemetryTimers();
     closeVideoDecoder();
@@ -1286,6 +1289,14 @@
       case "textModal":
         openTextModal();
         break;
+      case "cleanMode":
+        setCleanMode(true);
+        break;
+      case "hideDock":
+        shortcutBarVisible = false;
+        updateHudToggleButtons();
+        showToast("已隐藏快捷栏（点击右上角悬浮球可重新开启）", 2000);
+        break;
     }
     canvas.focus({ preventScroll: true });
   });
@@ -1364,12 +1375,36 @@
   });
 
   // ===== HUD Controls =====
+  function setCleanMode(enabled) {
+    cleanMode = enabled;
+    if (enabled) {
+      shortcutBarVisible = false;
+      hudCard.classList.add("hidden");
+      floatingOrb.classList.add("clean-mode");
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+      showToast("已进入干净全屏（点淡色悬浮球可恢复菜单）", 1800);
+    } else {
+      floatingOrb.classList.remove("clean-mode");
+      if (document.fullscreenElement) {
+        document.exitFullscreen?.().catch(() => {});
+      }
+      showToast("已退出干净全屏", 1400);
+    }
+    updateHudToggleButtons();
+  }
+
   function updateHudToggleButtons() {
     swapCmdCtrlBtn.textContent = `⌘↔Ctrl 互换：${swapCmdCtrl ? "开" : "关"}`;
     swapCmdCtrlBtn.classList.toggle("active", swapCmdCtrl);
     shortcutBarBtn.textContent = `快捷栏：${shortcutBarVisible ? "开" : "关"}`;
     shortcutBarBtn.classList.toggle("active", shortcutBarVisible);
     shortcutDock.classList.toggle("hidden", !shortcutBarVisible);
+    if (cleanModeBtn) {
+      cleanModeBtn.textContent = `干净全屏：${cleanMode ? "开" : "关"}`;
+      cleanModeBtn.classList.toggle("active", cleanMode);
+    }
     privacyBtn.textContent = `隐私防窥：${privacyEnabled ? "开" : "关"}`;
     privacyBtn.classList.toggle("active", privacyEnabled);
   }
@@ -1405,8 +1440,18 @@
 
   shortcutBarBtn.addEventListener("click", () => {
     shortcutBarVisible = !shortcutBarVisible;
+    if (shortcutBarVisible && cleanMode) {
+      cleanMode = false;
+      floatingOrb.classList.remove("clean-mode");
+    }
     updateHudToggleButtons();
   });
+
+  if (cleanModeBtn) {
+    cleanModeBtn.addEventListener("click", () => {
+      setCleanMode(!cleanMode);
+    });
+  }
 
   privacyBtn.addEventListener("click", () => {
     privacyEnabled = !privacyEnabled;
@@ -1432,18 +1477,6 @@
     }
   });
 
-  fullscreenBtn.addEventListener("click", () => {
-    if (document.fullscreenElement) {
-      document.exitFullscreen?.().catch(() => {});
-    } else if (document.documentElement.requestFullscreen) {
-      document.documentElement.requestFullscreen().catch(() => {
-        showToast("iPad 请点击 Safari「分享 → 添加到主屏幕」获得原生全屏");
-      });
-    } else {
-      showToast("iPad 请点击 Safari「分享 → 添加到主屏幕」获得原生全屏");
-    }
-  });
-
   keyframeBtn.addEventListener("click", () => {
     waitingForKeyFrame = true;
     sendControl({ cmd: "requestKeyframe" });
@@ -1461,10 +1494,17 @@
 
   // ===== Form & Startup =====
   codeInput.addEventListener("input", () => {
-    const pos = codeInput.selectionStart;
-    codeInput.value = format9Code(codeInput.value);
-    if (pos !== null && pos < codeInput.value.length) {
-      codeInput.setSelectionRange(pos, pos);
+    const raw = codeInput.value;
+    const sel = codeInput.selectionStart;
+    const digitsBeforeCursor = sel === null ? null : raw.slice(0, sel).replace(/\D/g, "").length;
+    const formatted = format9Code(raw);
+    codeInput.value = formatted;
+    if (digitsBeforeCursor !== null) {
+      let newPos = digitsBeforeCursor;
+      if (digitsBeforeCursor > 6) newPos += 2;
+      else if (digitsBeforeCursor > 3) newPos += 1;
+      newPos = Math.min(newPos, formatted.length);
+      try { codeInput.setSelectionRange(newPos, newPos); } catch { /* ignore */ }
     }
   });
 
