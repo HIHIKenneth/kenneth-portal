@@ -12,6 +12,8 @@
     INPUT_EVENT: 0x20,
     CONTROL_CMD: 0x21,
     CLIPBOARD_TEXT: 0x22,
+    FILE_REQUEST: 0x26,
+    FILE_RESPONSE: 0x27,
     PING: 0x30,
     PONG: 0x31,
   };
@@ -51,6 +53,8 @@
   const cleanModeBtn = $("cleanModeBtn");
   const privacyBtn = $("privacyBtn");
   const textInputBtn = $("textInputBtn");
+  const sendFileBtn = $("sendFileBtn");
+  const fileUploadInput = $("fileUploadInput");
   const sendClipBtn = $("sendClipBtn");
   const keyframeBtn = $("keyframeBtn");
   const lockBtn = $("lockBtn");
@@ -89,6 +93,8 @@
   let pendingJpeg = null;
 
   // Telemetry
+  const fileWaiters = new Map();
+  let fileTransferBusy = false;
   let framesInSec = 0;
   let bytesInSec = 0;
   let lastFps = 0;
@@ -729,6 +735,17 @@
         break;
       }
 
+      case PACKET.FILE_RESPONSE: {
+        let res;
+        try { res = JSON.parse(textDecoder.decode(payload)); } catch { return; }
+        if (res && res.id && fileWaiters.has(res.id)) {
+          const resolve = fileWaiters.get(res.id);
+          fileWaiters.delete(res.id);
+          resolve(res);
+        }
+        break;
+      }
+
       case PACKET.PONG: {
         if (payload.length !== 8) return;
         const dv = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
@@ -832,6 +849,9 @@
     cleanMode = false;
     floatingOrb.classList.remove("clean-mode");
     isConnected = false;
+    for (const [, resolve] of fileWaiters) resolve({ ok: false, error: "连接已断开" });
+    fileWaiters.clear();
+    fileTransferBusy = false;
     stopTelemetryTimers();
     closeVideoDecoder();
     rxBuf = new Uint8Array(0);
@@ -1461,6 +1481,144 @@
   });
 
   textInputBtn.addEventListener("click", openTextModal);
+
+  function bytesToBase64(bytes) {
+    let bin = "";
+    const step = 0x8000;
+    for (let i = 0; i < bytes.length; i += step) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+    }
+    return btoa(bin);
+  }
+
+  async function computeSha256Hex(uint8) {
+    if (window.crypto && window.crypto.subtle) {
+      try {
+        const dig = new Uint8Array(await crypto.subtle.digest("SHA-256", uint8));
+        return Array.from(dig, (b) => b.toString(16).padStart(2, "0")).join("");
+      } catch { /* fallback */ }
+    }
+    const dig = sha256Fallback(uint8);
+    return Array.from(dig, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  function sendFileRpc(req, timeoutMs = 30000) {
+    return new Promise((resolve) => {
+      if (!isConnected) { resolve({ ok: false, error: "尚未连接" }); return; }
+      const timer = setTimeout(() => {
+        if (fileWaiters.delete(req.id)) resolve({ ok: false, error: "远端响应超时" });
+      }, timeoutMs);
+      fileWaiters.set(req.id, (res) => {
+        clearTimeout(timer);
+        resolve(res);
+      });
+      sendJSON(PACKET.FILE_REQUEST, req);
+    });
+  }
+
+  async function uploadBrowserFiles(fileList) {
+    if (!isConnected || !fileList || fileList.length === 0) return;
+    if (fileTransferBusy) {
+      showToast("正在传输其他文件，请稍候…");
+      return;
+    }
+    fileTransferBusy = true;
+    try {
+      for (const file of Array.from(fileList)) {
+        if (!isConnected) break;
+        const name = file.name || "uploaded_file";
+        showToast(`正在发送：${name}…`, 30000);
+        const ab = await file.arrayBuffer();
+        const bytes = new Uint8Array(ab);
+        const tid = `${Date.now().toString(16)}_${Math.random().toString(16).slice(2, 10)}`;
+
+        const startRes = await sendFileRpc({
+          id: `${tid}_start`,
+          op: "uploadStart",
+          transferId: tid,
+          path: "@default",
+          fileName: name,
+          offset: 0,
+          totalSize: bytes.length,
+        });
+        if (!startRes || !startRes.ok) {
+          showToast(`发送失败：${(startRes && startRes.error) || name}`, 3200);
+          continue;
+        }
+
+        const chunkSize = 256 * 1024;
+        let ok = true;
+        for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+          if (!isConnected) { ok = false; break; }
+          const slice = bytes.subarray(offset, Math.min(bytes.length, offset + chunkSize));
+          const chunkRes = await sendFileRpc({
+            id: `${tid}_${offset}`,
+            op: "uploadChunk",
+            transferId: tid,
+            path: "@default",
+            fileName: name,
+            offset,
+            length: slice.length,
+            totalSize: bytes.length,
+            dataBase64: bytesToBase64(slice),
+          });
+          if (!chunkRes || !chunkRes.ok) {
+            showToast(`发送中断：${(chunkRes && chunkRes.error) || name}`, 3200);
+            ok = false;
+            break;
+          }
+          const pct = Math.min(99, Math.round(((offset + slice.length) / Math.max(1, bytes.length)) * 100));
+          showToast(`正在发送 ${name} (${pct}%)…`, 30000);
+        }
+        if (!ok) continue;
+
+        const sha = await computeSha256Hex(bytes);
+        const endRes = await sendFileRpc({
+          id: `${tid}_end`,
+          op: "uploadEnd",
+          transferId: tid,
+          path: "@default",
+          fileName: name,
+          offset: bytes.length,
+          totalSize: bytes.length,
+          sha256: sha,
+        });
+        if (endRes && endRes.ok) {
+          showToast(`已发送：${name} → ${endRes.path || "远端接收目录"}`, 3200);
+        } else {
+          showToast(`校验失败：${(endRes && endRes.error) || name}`, 3200);
+        }
+      }
+    } finally {
+      fileTransferBusy = false;
+    }
+  }
+
+  if (sendFileBtn && fileUploadInput) {
+    sendFileBtn.addEventListener("click", () => {
+      if (!isConnected) { showToast("尚未连接到远程设备"); return; }
+      hudCard.classList.add("hidden");
+      fileUploadInput.value = "";
+      fileUploadInput.click();
+    });
+    fileUploadInput.addEventListener("change", () => {
+      if (fileUploadInput.files && fileUploadInput.files.length > 0) {
+        uploadBrowserFiles(fileUploadInput.files);
+      }
+    });
+  }
+
+  canvas.addEventListener("dragover", (e) => {
+    if (!isConnected) return;
+    e.preventDefault();
+  });
+  canvas.addEventListener("drop", (e) => {
+    if (!isConnected) return;
+    e.preventDefault();
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      uploadBrowserFiles(e.dataTransfer.files);
+    }
+  });
 
   sendClipBtn.addEventListener("click", async () => {
     try {
