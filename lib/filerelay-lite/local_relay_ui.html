@@ -1,0 +1,1103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FileRelay · 文件与剪贴板中转站</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --panel-2: #1e293b;
+      --panel-3: #0f172a;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --success: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, select, textarea { font-family: inherit; }
+
+    /* Auth */
+    .auth-wrap {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: radial-gradient(circle at 20% 0%, #172554 0%, #0b1120 55%);
+    }
+    .auth-card {
+      width: 100%;
+      max-width: 420px;
+      background: rgba(17, 24, 39, 0.94);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 28px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    .auth-logo {
+      display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+    }
+    .brand-dot {
+      width: 32px; height: 32px; border-radius: 10px;
+      background: linear-gradient(135deg, #3b82f6, #6366f1);
+      display: grid; place-items: center; font-size: 15px; font-weight: 700; color: #fff;
+      flex-shrink: 0;
+    }
+    .auth-card h1 { margin: 0; font-size: 20px; }
+    .auth-card p { margin: 4px 0 20px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+
+    /* App Layout */
+    .app { display: none; min-height: 100vh; flex-direction: column; }
+    .topbar {
+      min-height: 58px;
+      padding: 10px 20px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15.5px; }
+    .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .main {
+      flex: 1;
+      padding: 18px 20px 32px;
+      max-width: 1380px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .split {
+      display: grid;
+      grid-template-columns: 270px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 860px) {
+      .split { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .card-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 14px; flex-wrap: wrap;
+    }
+    .card-title { font-size: 15px; font-weight: 600; margin: 0; }
+
+    /* Form & Controls */
+    .field { margin-bottom: 14px; }
+    .field label { display: block; font-size: 12.5px; color: #cbd5e1; margin-bottom: 6px; }
+    .input, .select, .textarea {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 9px;
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      background: var(--panel-3);
+      color: var(--text);
+      font-size: 13.5px;
+      outline: none;
+    }
+    .input:focus, .select:focus, .textarea:focus { border-color: var(--primary); }
+    .textarea { resize: vertical; min-height: 70px; line-height: 1.5; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 8px 13px; border-radius: 9px; border: 1px solid transparent;
+      background: var(--panel-2); color: var(--text); font-size: 13px; font-weight: 500;
+      cursor: pointer; transition: 0.14s; white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { filter: brightness(1.15); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-success { background: #059669; color: #fff; }
+    .btn-warn { background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.35); color: #fcd34d; }
+    .btn-danger { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.32); color: #fca5a5; }
+    .btn-ghost { background: transparent; border-color: var(--border); color: #cbd5e1; }
+    .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+    .btn-block { width: 100%; }
+
+    .badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2.5px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 500;
+      background: rgba(148, 163, 184, 0.14); color: #cbd5e1;
+    }
+    .badge.green { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; }
+    .badge.blue { background: rgba(59, 130, 246, 0.16); color: #93c5fd; }
+    .badge.warn { background: rgba(245, 158, 11, 0.16); color: #fcd34d; }
+    .badge.red { background: rgba(239, 68, 68, 0.16); color: #fca5a5; }
+
+    /* Projects */
+    .proj-item {
+      padding: 10px 12px; border-radius: 10px; border: 1px solid transparent;
+      cursor: pointer; margin-bottom: 6px; transition: 0.12s;
+    }
+    .proj-item:hover { background: rgba(148, 163, 184, 0.08); }
+    .proj-item.active { background: rgba(59, 130, 246, 0.14); border-color: rgba(59, 130, 246, 0.38); }
+    .proj-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .proj-name { font-weight: 600; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .proj-meta { font-size: 11.5px; color: var(--muted); margin-top: 4px; display: flex; justify-content: space-between; gap: 6px; }
+
+    /* Tabs */
+    .seg-tabs {
+      display: inline-flex; background: var(--panel-3); border: 1px solid var(--border);
+      border-radius: 9px; padding: 3px; gap: 3px;
+    }
+    .seg-tab {
+      border: none; background: transparent; color: var(--muted);
+      padding: 5px 12px; border-radius: 7px; font-size: 12.5px; cursor: pointer;
+    }
+    .seg-tab.active { background: rgba(59, 130, 246, 0.22); color: #bfdbfe; font-weight: 600; }
+
+    /* Composer & Filters */
+    .composer {
+      background: var(--panel-3);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .composer-row { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
+    .composer-row .textarea { flex: 1; min-width: 220px; min-height: 44px; max-height: 160px; }
+    .composer-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+
+    .filter-bar {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px;
+    }
+    .pill {
+      padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border);
+      background: transparent; color: var(--muted); font-size: 12px; cursor: pointer;
+    }
+    .pill.active { background: rgba(59, 130, 246, 0.18); border-color: rgba(59, 130, 246, 0.4); color: #93c5fd; }
+    .search-input { max-width: 240px; padding: 6px 10px; font-size: 12.5px; }
+
+    /* Clipboard Cards */
+    .clip-list { display: flex; flex-direction: column; gap: 12px; }
+    .clip-card {
+      background: var(--panel-3);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px 14px;
+      transition: border-color 0.14s;
+    }
+    .clip-card:hover { border-color: rgba(148, 163, 184, 0.3); }
+    .clip-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      flex-wrap: wrap; margin-bottom: 10px;
+    }
+    .clip-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+    .clip-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .clip-text-box {
+      width: 100%;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.18);
+      border-radius: 9px;
+      padding: 10px 12px;
+      color: #e2e8f0;
+      font-size: 13px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 220px;
+      overflow: auto;
+      user-select: text;
+    }
+    .color-row { display: flex; align-items: center; gap: 10px; }
+    .color-swatch {
+      width: 30px; height: 30px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.22); flex-shrink: 0;
+    }
+    .clip-img-wrap {
+      display: flex; align-items: flex-start; gap: 14px; flex-wrap: wrap;
+    }
+    .clip-img {
+      max-width: 280px; max-height: 190px; border-radius: 9px;
+      border: 1px solid var(--border); background: #020617; object-fit: contain; cursor: pointer;
+    }
+    .file-rows { display: flex; flex-direction: column; gap: 8px; }
+    .file-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 9px 11px; border-radius: 9px; background: rgba(30, 41, 59, 0.45);
+      border: 1px solid rgba(148, 163, 184, 0.12);
+    }
+    .file-info { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+    .file-name { font-size: 13.5px; font-weight: 500; color: var(--text); word-break: break-all; }
+    .file-size { font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+    /* Raw File Browser */
+    .crumb { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 13px; margin-bottom: 12px; }
+    .crumb button {
+      background: none; border: none; color: #93c5fd; cursor: pointer;
+      padding: 2px 6px; border-radius: 6px; font-size: 13px;
+    }
+    .crumb button:hover { background: rgba(59, 130, 246, 0.15); }
+    .dropzone {
+      border: 1.5px dashed rgba(148, 163, 184, 0.28);
+      border-radius: 12px; padding: 14px; text-align: center;
+      color: var(--muted); font-size: 12.5px; margin-bottom: 14px; transition: 0.15s;
+    }
+    .dropzone.dragover { border-color: var(--primary); background: rgba(59, 130, 246, 0.12); color: var(--text); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 500; font-size: 12px; }
+    tr:hover td { background: rgba(30, 41, 59, 0.35); }
+    .dir-link { color: #93c5fd; cursor: pointer; font-weight: 500; }
+
+    .empty { text-align: center; padding: 36px 16px; color: var(--muted); font-size: 13.5px; }
+    .err-box {
+      background: rgba(239, 68, 68, 0.14); border: 1px solid rgba(239, 68, 68, 0.32);
+      color: #fca5a5; border-radius: 9px; padding: 9px 12px; font-size: 12.5px; margin-bottom: 12px;
+      display: none;
+    }
+    .toast {
+      position: fixed; right: 20px; bottom: 20px; z-index: 99;
+      background: #0f172a; border: 1px solid rgba(59, 130, 246, 0.4);
+      color: #f8fafc; padding: 10px 16px; border-radius: 10px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45); font-size: 13px;
+      opacity: 0; transform: translateY(10px); transition: 0.18s; pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.8); z-index: 90;
+      display: none; place-items: center; padding: 20px;
+    }
+    .modal-bg.open { display: grid; }
+    .modal-img { max-width: 92vw; max-height: 88vh; border-radius: 12px; box-shadow: 0 24px 70px rgba(0,0,0,0.6); }
+  </style>
+</head>
+<body>
+  <div id="authWrap" class="auth-wrap">
+    <div class="auth-card">
+      <div class="auth-logo">
+        <div class="brand-dot">FR</div>
+        <div>
+          <h1>FileRelay 中转站</h1>
+        </div>
+      </div>
+      <p id="authSubtitle">LiteBox 轻量文件与剪贴板中转服务 · 输入账号密码即可在局域网或自建节点管理剪贴板与文件。</p>
+      <div id="authErr" class="err-box"></div>
+      <form id="loginForm">
+        <div class="field">
+          <label for="loginUser">账号</label>
+          <input id="loginUser" class="input" value="admin" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="loginPass">访问密码</label>
+          <input id="loginPass" class="input" type="password" placeholder="输入 6 位或自定义密码" autocomplete="current-password" required />
+        </div>
+        <button id="loginBtn" type="submit" class="btn btn-primary btn-block">登录中转站</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="app" class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-dot">FR</div>
+        <span>FileRelay</span>
+        <span id="hostBadge" class="badge blue">中转服务</span>
+      </div>
+      <div class="top-actions">
+        <button id="copyInviteBtn" class="btn btn-ghost btn-sm" title="复制给 Mac / Windows LiteBox 一键导入">复制 LiteBox 连接口令</button>
+        <button id="refreshBtn" class="btn btn-ghost btn-sm">刷新</button>
+        <button id="logoutBtn" class="btn btn-danger btn-sm">退出</button>
+      </div>
+    </header>
+
+    <main class="main">
+      <div class="split">
+        <aside class="card">
+          <div class="card-head">
+            <h2 class="card-title">项目列表</h2>
+            <button id="newProjBtn" class="btn btn-ghost btn-sm">+ 新建</button>
+          </div>
+          <div id="projList"></div>
+        </aside>
+
+        <section class="card">
+          <div class="card-head">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <h2 id="curProjTitle" class="card-title">请选择项目</h2>
+              <span id="curProjMeta" class="badge"></span>
+            </div>
+            <div class="seg-tabs">
+              <button id="tabClip" class="seg-tab active">📋 剪贴板视图</button>
+              <button id="tabFiles" class="seg-tab">📁 文件视图</button>
+            </div>
+          </div>
+
+          <div id="clipView">
+            <div class="composer" id="clipDropzone">
+              <div class="composer-row">
+                <textarea id="clipTextInput" class="textarea" placeholder="在此输入文本，点击发送即可同步到所有 LiteBox 设备的剪贴板（也可直接拖拽文件到此处上传）…"></textarea>
+              </div>
+              <div class="composer-actions">
+                <button id="sendTextBtn" class="btn btn-primary btn-sm">发送文本到剪贴板</button>
+                <button id="clipUploadBtn" class="btn btn-ghost btn-sm">上传文件到剪贴板</button>
+                <input id="clipFileInput" type="file" multiple hidden />
+                <span id="clipUploadStatus" style="font-size:12px;color:var(--muted)"></span>
+              </div>
+            </div>
+
+            <div class="filter-bar">
+              <div id="datePills" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+              <select id="kindFilter" class="select" style="width:auto;padding:5px 10px;font-size:12px">
+                <option value="all">全部类型</option>
+                <option value="text">文本 / 链接</option>
+                <option value="image">图片</option>
+                <option value="file">文件</option>
+              </select>
+              <input id="searchInput" class="input search-input" placeholder="搜索内容、文件名或设备…" />
+            </div>
+
+            <div id="clipList" class="clip-list"></div>
+          </div>
+
+          <div id="filesView" style="display:none">
+            <div class="crumb" id="crumbBar"></div>
+            <div class="dropzone" id="fileDropzone">
+              拖拽文件到此处上传，或
+              <button id="rawUploadBtn" class="btn btn-primary btn-sm" style="margin-left:6px">选择文件上传</button>
+              <input id="rawFileInput" type="file" multiple hidden />
+              <div id="rawUploadStatus" style="margin-top:6px;font-size:12px"></div>
+            </div>
+            <div style="overflow-x:auto">
+              <table>
+                <thead>
+                  <tr>
+                    <th>名称</th>
+                    <th>大小</th>
+                    <th>修改时间</th>
+                    <th style="width:150px">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="fileTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <div id="imgModal" class="modal-bg"><img id="imgModalSrc" class="modal-img" alt="preview" /></div>
+  <div id="toast" class="toast"></div>
+
+  <script>
+  (() => {
+    const STORAGE_KEY = "litebox_filerelay_web_auth_v1";
+    const state = {
+      username: "admin",
+      password: "",
+      hostName: "",
+      projects: [],
+      currentProject: "litebox-clipboard",
+      view: "clipboard",
+      clipDate: "",
+      clipItems: [],
+      clipDates: [],
+      rawPath: "",
+      rawEntries: [],
+      blobCache: new Map(),
+      pollTimer: null,
+    };
+
+    const $ = id => document.getElementById(id);
+
+    function toast(msg) {
+      const el = $("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove("show"), 2600);
+    }
+
+    function esc(s) {
+      return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function fmtSize(n) {
+      n = Number(n || 0);
+      if (n < 1024) return n + " B";
+      if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+      if (n < 1024 * 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + " MB";
+      return (n / 1024 / 1024 / 1024).toFixed(2) + " GB";
+    }
+
+    function fmtTime(ms) {
+      if (!ms) return "-";
+      const d = new Date(ms > 1e12 ? ms : ms * 1000);
+      const pad = v => String(v).padStart(2, "0");
+      return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    async function copyText(text) {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          return true;
+        }
+      } catch {}
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        const ok = document.execCommand("copy");
+        ta.remove();
+        return ok;
+      } catch {
+        return false;
+      }
+    }
+
+    function authHeaders(project) {
+      const h = {
+        "X-Relay-Username": encodeURIComponent(state.username),
+        "X-Relay-Password": encodeURIComponent(state.password),
+      };
+      if (project) h["X-Relay-Project"] = encodeURIComponent(project);
+      return h;
+    }
+
+    async function apiFetch(url, opts = {}) {
+      const headers = Object.assign({}, authHeaders(opts.project || state.currentProject), opts.headers || {});
+      const resp = await fetch(url, Object.assign({}, opts, { headers }));
+      if (resp.status === 401 || resp.status === 403) {
+        let msg = "账号或密码错误";
+        try { const j = await resp.json(); if (j.message) msg = j.message; } catch {}
+        throw Object.assign(new Error(msg), { status: resp.status });
+      }
+      if (!resp.ok) {
+        let msg = `请求失败 (${resp.status})`;
+        try { const j = await resp.json(); if (j.message) msg = j.message; } catch {}
+        throw Object.assign(new Error(msg), { status: resp.status });
+      }
+      return resp;
+    }
+
+    async function loadProjects() {
+      const resp = await apiFetch("/api/web/projects");
+      const data = await resp.json();
+      state.hostName = data.hostName || "";
+      state.projects = data.projects || [];
+      $("hostBadge").textContent = state.hostName ? `本机：${state.hostName}` : "FileRelay 服务";
+      if (state.projects.length && !state.projects.some(p => p.name === state.currentProject)) {
+        const clip = state.projects.find(p => p.isClipboard);
+        state.currentProject = (clip || state.projects[0]).name;
+      }
+      renderProjects();
+    }
+
+    function renderProjects() {
+      const box = $("projList");
+      if (!state.projects.length) {
+        box.innerHTML = `<div class="empty" style="padding:18px 8px">暂无项目</div>`;
+        return;
+      }
+      box.innerHTML = state.projects.map(p => `
+        <div class="proj-item ${p.name === state.currentProject ? "active" : ""}" data-proj="${esc(p.name)}">
+          <div class="proj-top">
+            <span class="proj-name">${p.isClipboard ? "📋 " : "📁 "}${esc(p.name)}</span>
+            ${p.isClipboard ? '<span class="badge blue">剪贴板</span>' : ""}
+          </div>
+          <div class="proj-meta">
+            <span>${p.fileCount || 0} 个文件 · ${fmtSize(p.totalSize || 0)}</span>
+            <span>保留 ${p.retentionDays || 7} 天</span>
+          </div>
+        </div>
+      `).join("");
+      box.querySelectorAll(".proj-item").forEach(el => {
+        el.onclick = () => selectProject(el.dataset.proj);
+      });
+    }
+
+    async function selectProject(name) {
+      state.currentProject = name;
+      state.clipDate = "";
+      state.rawPath = "";
+      const proj = state.projects.find(p => p.name === name);
+      state.view = proj && proj.isClipboard ? "clipboard" : "files";
+      updateViewTabs();
+      renderProjects();
+      await loadCurrentView();
+    }
+
+    function updateViewTabs() {
+      const proj = state.projects.find(p => p.name === state.currentProject);
+      $("curProjTitle").textContent = state.currentProject || "未选择";
+      $("curProjMeta").textContent = proj ? `${proj.fileCount || 0} 项 · ${fmtSize(proj.totalSize || 0)} · 保留 ${proj.retentionDays || 7} 天` : "";
+      $("tabClip").classList.toggle("active", state.view === "clipboard");
+      $("tabFiles").classList.toggle("active", state.view === "files");
+      $("clipView").style.display = state.view === "clipboard" ? "" : "none";
+      $("filesView").style.display = state.view === "files" ? "" : "none";
+    }
+
+    async function loadCurrentView() {
+      updateViewTabs();
+      if (state.view === "clipboard") {
+        await loadClipboard();
+      } else {
+        await loadRawFiles();
+      }
+    }
+
+    async function loadClipboard() {
+      const qs = new URLSearchParams({ project: state.currentProject });
+      if (state.clipDate) qs.set("date", state.clipDate);
+      const resp = await apiFetch(`/api/web/clipboard?${qs.toString()}`);
+      const data = await resp.json();
+      state.clipDates = data.dates || [];
+      state.clipItems = data.items || [];
+      renderDatePills();
+      renderClipboardItems();
+      scheduleSummonPollIfNeeded();
+    }
+
+    function scheduleSummonPollIfNeeded() {
+      clearTimeout(state.pollTimer);
+      const hasPending = state.clipItems.some(it => it.requestStatus === "pending" || it.requestStatus === "uploading");
+      if (hasPending && state.view === "clipboard") {
+        state.pollTimer = setTimeout(() => {
+          loadClipboard().catch(() => {});
+        }, 2500);
+      }
+    }
+
+    function renderDatePills() {
+      const wrap = $("datePills");
+      const all = [{ k: "", label: "全部日期" }, ...state.clipDates.map(d => ({ k: d, label: d }))];
+      wrap.innerHTML = all.map(x => `<button class="pill ${state.clipDate === x.k ? "active" : ""}" data-date="${esc(x.k)}">${esc(x.label)}</button>`).join("");
+      wrap.querySelectorAll(".pill").forEach(btn => {
+        btn.onclick = () => {
+          state.clipDate = btn.dataset.date;
+          loadClipboard().catch(e => toast(e.message));
+        };
+      });
+    }
+
+    function kindLabel(kind) {
+      return ({ text: "文本", link: "链接", color: "色值", image: "图片", file: "文件" })[kind] || kind;
+    }
+
+    async function fetchPreviewBlobUrl(project, relPath) {
+      const key = `${project}|${relPath}`;
+      if (state.blobCache.has(key)) return state.blobCache.get(key);
+      const resp = await apiFetch(`/api/v1/files/download?path=${encodeURIComponent(relPath)}`, { project });
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      state.blobCache.set(key, url);
+      return url;
+    }
+
+    async function downloadProjectFile(project, relPath, downloadName) {
+      try {
+        toast(`正在下载 ${downloadName || relPath}…`);
+        const resp = await apiFetch(`/api/v1/files/download?path=${encodeURIComponent(relPath)}`, { project });
+        const blob = await resp.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = downloadName || relPath.split("/").pop() || "download";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      } catch (e) {
+        toast("下载失败：" + e.message);
+      }
+    }
+
+    function renderClipboardItems() {
+      const kw = ($("searchInput").value || "").trim().toLowerCase();
+      const kf = $("kindFilter").value;
+      const list = state.clipItems.filter(it => {
+        if (kf === "text" && !["text", "link", "color"].includes(it.kind)) return false;
+        if (kf === "image" && it.kind !== "image") return false;
+        if (kf === "file" && it.kind !== "file") return false;
+        if (kw) {
+          const hay = [it.text, it.sourceDevice, it.sourceAppName, ...(it.files || []).map(f => f.name)].join(" ").toLowerCase();
+          if (!hay.includes(kw)) return false;
+        }
+        return true;
+      });
+
+      const container = $("clipList");
+      if (!list.length) {
+        container.innerHTML = `<div class="empty">当前筛选下暂无剪贴板记录</div>`;
+        return;
+      }
+
+      container.innerHTML = list.map((it, idx) => {
+        let statusBadge = "";
+        if (it.kind === "image" || it.kind === "file") {
+          if (it.stored) {
+            statusBadge = `<span class="badge green">✓ 已存</span>`;
+          } else if (it.requestStatus === "pending" || it.requestStatus === "uploading") {
+            statusBadge = `<span class="badge blue">↻ 等待源设备回传…</span>`;
+          } else {
+            statusBadge = `<span class="badge warn">⏳ 未传（按需召唤）</span>`;
+          }
+        } else {
+          statusBadge = `<span class="badge green">✓ 已存</span>`;
+        }
+
+        let bodyHtml = "";
+        if (it.kind === "color") {
+          bodyHtml = `
+            <div class="color-row">
+              <div class="color-swatch" style="background:${esc(it.text || "#3b82f6")}"></div>
+              <div class="clip-text-box" style="flex:1">${esc(it.text || "")}</div>
+            </div>`;
+        } else if (it.kind === "text" || it.kind === "link") {
+          bodyHtml = `<div class="clip-text-box">${esc(it.text || "")}</div>`;
+        } else if (it.kind === "image") {
+          const previewPath = it.stored && it.mediaRemotePath ? it.mediaRemotePath : (it.thumbRemotePath || "");
+          bodyHtml = `
+            <div class="clip-img-wrap">
+              ${previewPath ? `<img class="clip-img" data-preview="${esc(previewPath)}" alt="preview" />` : `<div class="badge">无预览图</div>`}
+              <div style="display:flex;flex-direction:column;gap:8px;justify-content:center">
+                <div style="font-size:12.5px;color:var(--muted)">
+                  ${it.imagePixelSize ? `尺寸：${esc(it.imagePixelSize)}` : "图片记录"}
+                  ${it.mediaSize ? ` · ${fmtSize(it.mediaSize)}` : ""}
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  ${it.stored && it.mediaRemotePath
+                    ? `<button class="btn btn-success btn-sm" data-dl-path="${esc(it.mediaRemotePath)}" data-dl-name="${esc((it.files && it.files[0] && it.files[0].name) || (it.stem + '.png'))}">下载原图</button>`
+                    : `<button class="btn btn-warn btn-sm" data-summon="${idx}">召唤源设备上传原图</button>`}
+                </div>
+              </div>
+            </div>`;
+        } else if (it.kind === "file") {
+          const files = it.files || [];
+          bodyHtml = `<div class="file-rows">${files.map(f => `
+            <div class="file-row">
+              <div class="file-info">
+                <span>📄</span>
+                <span class="file-name">${esc(f.name)}</span>
+                ${f.size ? `<span class="file-size">${fmtSize(f.size)}</span>` : ""}
+              </div>
+              <div>
+                ${f.stored && f.remotePath
+                  ? `<button class="btn btn-success btn-sm" data-dl-path="${esc(f.remotePath)}" data-dl-name="${esc(f.name)}">下载</button>`
+                  : `<span class="badge warn">未传</span>`}
+              </div>
+            </div>`).join("")}
+            ${!it.stored ? `<div style="margin-top:4px"><button class="btn btn-warn btn-sm" data-summon="${idx}">召唤源设备上传文件</button></div>` : ""}
+          </div>`;
+        }
+
+        const copyBtn = (it.kind === "text" || it.kind === "link" || it.kind === "color")
+          ? `<button class="btn btn-primary btn-sm" data-copy="${idx}">一键复制</button>` : "";
+
+        return `
+          <article class="clip-card">
+            <div class="clip-head">
+              <div class="clip-meta">
+                <span class="badge blue">${esc(kindLabel(it.kind))}</span>
+                ${statusBadge}
+                <span>${esc(it.sourceDevice || "未知设备")}${it.sourceAppName ? " · " + esc(it.sourceAppName) : ""}</span>
+                <span>${fmtTime(it.timestampUnixMs)}</span>
+              </div>
+              <div class="clip-actions">
+                ${copyBtn}
+                <button class="btn btn-danger btn-sm" data-del="${idx}">删除</button>
+              </div>
+            </div>
+            ${bodyHtml}
+          </article>`;
+      }).join("");
+
+      // Wire events
+      container.querySelectorAll("button[data-copy]").forEach(btn => {
+        btn.onclick = async () => {
+          const item = list[Number(btn.dataset.copy)];
+          const ok = await copyText(item.text || "");
+          toast(ok ? "已复制到剪贴板" : "复制失败，请手动选中复制");
+        };
+      });
+      container.querySelectorAll("button[data-dl-path]").forEach(btn => {
+        btn.onclick = () => downloadProjectFile(state.currentProject, btn.dataset.dlPath, btn.dataset.dlName);
+      });
+      container.querySelectorAll("button[data-summon]").forEach(btn => {
+        btn.onclick = async () => {
+          const item = list[Number(btn.dataset.summon)];
+          try {
+            await apiFetch("/api/web/clipboard/summon", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                project: state.currentProject,
+                envelopePath: item.envelopePath,
+                dayKey: item.dayKey,
+                stem: item.stem,
+              }),
+            });
+            toast("已发送回传请求，等待源设备 LiteBox 自动上传…");
+            await loadClipboard();
+          } catch (e) {
+            toast("召唤失败：" + e.message);
+          }
+        };
+      });
+      container.querySelectorAll("button[data-del]").forEach(btn => {
+        btn.onclick = async () => {
+          const item = list[Number(btn.dataset.del)];
+          if (!confirm("确定删除这条剪贴板记录及关联文件？")) return;
+          try {
+            await apiFetch("/api/web/clipboard/item", {
+              method: "DELETE",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ project: state.currentProject, envelopePath: item.envelopePath }),
+            });
+            toast("已删除记录");
+            await loadProjects();
+            await loadClipboard();
+          } catch (e) {
+            toast("删除失败：" + e.message);
+          }
+        };
+      });
+      container.querySelectorAll("img[data-preview]").forEach(img => {
+        const rel = img.dataset.preview;
+        fetchPreviewBlobUrl(state.currentProject, rel).then(url => {
+          img.src = url;
+          img.onclick = () => {
+            $("imgModalSrc").src = url;
+            $("imgModal").classList.add("open");
+          };
+        }).catch(() => {});
+      });
+    }
+
+    async function loadRawFiles() {
+      const resp = await apiFetch(`/api/v1/files?path=${encodeURIComponent(state.rawPath)}`);
+      const data = await resp.json();
+      state.rawEntries = data.entries || [];
+      renderCrumb();
+      renderRawTable();
+    }
+
+    function renderCrumb() {
+      const parts = state.rawPath ? state.rawPath.split("/").filter(Boolean) : [];
+      let html = `<button data-path="">根目录</button>`;
+      let acc = "";
+      for (const p of parts) {
+        acc = acc ? `${acc}/${p}` : p;
+        html += `<span style="color:var(--muted)">/</span><button data-path="${esc(acc)}">${esc(p)}</button>`;
+      }
+      const bar = $("crumbBar");
+      bar.innerHTML = html;
+      bar.querySelectorAll("button").forEach(b => {
+        b.onclick = () => {
+          state.rawPath = b.dataset.path;
+          loadRawFiles().catch(e => toast(e.message));
+        };
+      });
+    }
+
+    function renderRawTable() {
+      const tbody = $("fileTableBody");
+      if (!state.rawEntries.length) {
+        tbody.innerHTML = `<tr><td colspan="4" class="empty">当前目录为空</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = state.rawEntries.map(e => `
+        <tr>
+          <td>
+            ${e.isDir
+              ? `<span class="dir-link" data-dir="${esc(e.path)}">📁 ${esc(e.name)}</span>`
+              : `<span>📄 ${esc(e.name)}</span>`}
+          </td>
+          <td>${e.isDir ? "-" : fmtSize(e.size)}</td>
+          <td>${fmtTime(e.mtime)}</td>
+          <td>
+            ${e.isDir ? "" : `<button class="btn btn-success btn-sm" data-raw-dl="${esc(e.path)}" data-raw-name="${esc(e.name)}">下载</button>`}
+            <button class="btn btn-danger btn-sm" data-raw-del="${esc(e.path)}" style="margin-left:4px">删除</button>
+          </td>
+        </tr>`).join("");
+      tbody.querySelectorAll("[data-dir]").forEach(el => {
+        el.onclick = () => {
+          state.rawPath = el.dataset.dir;
+          loadRawFiles().catch(e => toast(e.message));
+        };
+      });
+      tbody.querySelectorAll("[data-raw-dl]").forEach(el => {
+        el.onclick = () => downloadProjectFile(state.currentProject, el.dataset.rawDl, el.dataset.rawName);
+      });
+      tbody.querySelectorAll("[data-raw-del]").forEach(el => {
+        el.onclick = async () => {
+          if (!confirm(`确定删除 ${el.dataset.rawDel}？`)) return;
+          try {
+            await apiFetch(`/api/web/files?project=${encodeURIComponent(state.currentProject)}&path=${encodeURIComponent(el.dataset.rawDel)}`, { method: "DELETE" });
+            toast("已删除");
+            await loadProjects();
+            await loadRawFiles();
+          } catch (e) {
+            toast("删除失败：" + e.message);
+          }
+        };
+      });
+    }
+
+    async function uploadOneFile(file, subdir, project, statusEl) {
+      const CHUNK = 16 * 1024 * 1024;
+      if (file.size <= CHUNK) {
+        if (statusEl) statusEl.textContent = `正在上传 ${file.name}…`;
+        const buf = await file.arrayBuffer();
+        const headers = {
+          "Content-Type": "application/octet-stream",
+          "X-Relay-Filename": encodeURIComponent(file.name),
+          "X-Relay-Overwrite": "true",
+        };
+        if (subdir) headers["X-Relay-Path"] = encodeURIComponent(subdir);
+        const resp = await apiFetch("/api/v1/files/upload", { method: "POST", project, headers, body: buf });
+        return await resp.json();
+      } else {
+        const initResp = await apiFetch("/api/v1/uploads/init", {
+          method: "POST",
+          project,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filename: file.name, path: subdir || "", totalSize: file.size, chunkSize: CHUNK, overwrite: true }),
+        });
+        const initData = await initResp.json();
+        const totalChunks = initData.totalChunks;
+        for (let i = 0; i < totalChunks; i++) {
+          if (statusEl) statusEl.textContent = `正在分片上传 ${file.name} (${i + 1}/${totalChunks})…`;
+          const slice = await file.slice(i * initData.chunkSize, Math.min(file.size, (i + 1) * initData.chunkSize)).arrayBuffer();
+          await apiFetch(`/api/v1/uploads/${encodeURIComponent(initData.uploadId)}/chunks/${i}`, {
+            method: "PUT",
+            project,
+            headers: { "Content-Type": "application/octet-stream" },
+            body: slice,
+          });
+        }
+        const compResp = await apiFetch(`/api/v1/uploads/${encodeURIComponent(initData.uploadId)}/complete`, { method: "POST", project });
+        return await compResp.json();
+      }
+    }
+
+    async function uploadFilesToClipboard(fileList) {
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+      const statusEl = $("clipUploadStatus");
+      try {
+        const now = new Date();
+        const pad = v => String(v).padStart(2, "0");
+        const dayKey = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
+        const stamp = `${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+        for (const f of files) {
+          const randHex = Array.from(crypto.getRandomValues(new Uint8Array(6))).map(b => b.toString(16).padStart(2, "0")).join("");
+          const stem = `${stamp}_${randHex}`;
+          const isImg = /^image\//i.test(f.type) || /\.(png|jpe?g|webp|gif)$/i.test(f.name);
+          const ext = (f.name.match(/\.([a-zA-Z0-9]{1,8})$/) || [, isImg ? "png" : "bin"])[1].toLowerCase();
+          const remoteName = isImg ? `${stem}.${ext}` : `${stem}_0.${ext}`;
+          const renamed = new File([f], remoteName, { type: f.type });
+          await uploadOneFile(renamed, dayKey, state.currentProject, statusEl);
+          const env = {
+            schemaVersion: 3,
+            id: (crypto.randomUUID ? crypto.randomUUID() : stem),
+            kind: isImg ? "image" : "file",
+            text: isImg ? null : f.name,
+            contentHash: randHex + stamp,
+            sourceAppName: "FileRelay Web",
+            sourceDevice: "浏览器网页端",
+            sourceDeviceId: "web-ui",
+            timestampUnixMs: Date.now(),
+            mediaRemotePath: isImg ? `${dayKey}/${remoteName}` : null,
+            fileNames: isImg ? null : [f.name],
+            remoteFilePaths: isImg ? null : [`${dayKey}/${remoteName}`],
+            payloadState: "uploaded",
+          };
+          const envBytes = new TextEncoder().encode(JSON.stringify(env));
+          await apiFetch("/api/v1/files/upload", {
+            method: "POST",
+            project: state.currentProject,
+            headers: {
+              "Content-Type": "application/octet-stream",
+              "X-Relay-Filename": encodeURIComponent(`${stem}.json`),
+              "X-Relay-Path": encodeURIComponent(dayKey),
+              "X-Relay-Overwrite": "true",
+            },
+            body: envBytes,
+          });
+        }
+        statusEl.textContent = "";
+        toast(`已上传 ${files.length} 个文件到剪贴板`);
+        await loadProjects();
+        await loadClipboard();
+      } catch (e) {
+        statusEl.textContent = "";
+        toast("上传失败：" + e.message);
+      }
+    }
+
+    async function uploadRawFiles(fileList) {
+      const files = Array.from(fileList || []);
+      if (!files.length) return;
+      const statusEl = $("rawUploadStatus");
+      try {
+        for (const f of files) {
+          await uploadOneFile(f, state.rawPath, state.currentProject, statusEl);
+        }
+        statusEl.textContent = "";
+        toast(`已上传 ${files.length} 个文件`);
+        await loadProjects();
+        await loadRawFiles();
+      } catch (e) {
+        statusEl.textContent = "";
+        toast("上传失败：" + e.message);
+      }
+    }
+
+    function wireDropzone(el, onFiles) {
+      ["dragenter", "dragover"].forEach(ev => el.addEventListener(ev, e => {
+        e.preventDefault();
+        el.classList.add("dragover");
+      }));
+      ["dragleave", "drop"].forEach(ev => el.addEventListener(ev, e => {
+        e.preventDefault();
+        el.classList.remove("dragover");
+      }));
+      el.addEventListener("drop", e => {
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+          onFiles(e.dataTransfer.files);
+        }
+      });
+    }
+
+    async function tryLogin(user, pass, silent = false) {
+      state.username = user.trim() || "admin";
+      state.password = pass;
+      try {
+        await loadProjects();
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ username: state.username, password: state.password }));
+        $("authWrap").style.display = "none";
+        $("app").style.display = "flex";
+        $("authErr").style.display = "none";
+        const proj = state.projects.find(p => p.name === state.currentProject);
+        state.view = (!proj || proj.isClipboard) ? "clipboard" : "files";
+        await loadCurrentView();
+      } catch (e) {
+        if (!silent) {
+          $("authErr").textContent = e.message || "登录失败";
+          $("authErr").style.display = "block";
+        }
+      }
+    }
+
+    // Event bindings
+    $("loginForm").onsubmit = e => {
+      e.preventDefault();
+      tryLogin($("loginUser").value, $("loginPass").value, false);
+    };
+    $("logoutBtn").onclick = () => {
+      localStorage.removeItem(STORAGE_KEY);
+      state.password = "";
+      clearTimeout(state.pollTimer);
+      $("app").style.display = "none";
+      $("authWrap").style.display = "grid";
+      $("loginPass").value = "";
+    };
+    $("refreshBtn").onclick = async () => {
+      try {
+        await loadProjects();
+        await loadCurrentView();
+        toast("已刷新");
+      } catch (e) { toast(e.message); }
+    };
+    $("copyInviteBtn").onclick = async () => {
+      const payload = {
+        v: 1,
+        url: location.origin,
+        fallbackUrl: "",
+        username: state.username,
+        password: state.password,
+        project: state.currentProject || "litebox-clipboard",
+      };
+      const bytes = new TextEncoder().encode(JSON.stringify(payload));
+      let bin = "";
+      bytes.forEach(b => bin += String.fromCharCode(b));
+      const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      const code = `litebox-relay://${b64}`;
+      const ok = await copyText(code);
+      toast(ok ? "已复制 LiteBox 连接口令，可在另一台电脑一键导入" : code);
+    };
+    $("newProjBtn").onclick = async () => {
+      const name = prompt("请输入新项目名称（仅限中英文、数字、-、_）：");
+      if (!name || !name.trim()) return;
+      const clean = name.trim();
+      try {
+        await apiFetch("/api/v1/ping", { project: clean });
+        state.currentProject = clean;
+        await loadProjects();
+        await selectProject(clean);
+        toast(`已切换至项目 ${clean}`);
+      } catch (e) { toast(e.message); }
+    };
+    $("tabClip").onclick = () => { state.view = "clipboard"; loadCurrentView().catch(e => toast(e.message)); };
+    $("tabFiles").onclick = () => { state.view = "files"; loadCurrentView().catch(e => toast(e.message)); };
+    $("searchInput").oninput = () => renderClipboardItems();
+    $("kindFilter").onchange = () => renderClipboardItems();
+    $("sendTextBtn").onclick = async () => {
+      const text = $("clipTextInput").value;
+      if (!text.trim()) return;
+      try {
+        await apiFetch("/api/web/clipboard/text", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ project: state.currentProject, text }),
+        });
+        $("clipTextInput").value = "";
+        toast("已发送到剪贴板，其他设备即将同步");
+        await loadProjects();
+        await loadClipboard();
+      } catch (e) { toast("发送失败：" + e.message); }
+    };
+    $("clipUploadBtn").onclick = () => $("clipFileInput").click();
+    $("clipFileInput").onchange = e => { uploadFilesToClipboard(e.target.files); e.target.value = ""; };
+    $("rawUploadBtn").onclick = () => $("rawFileInput").click();
+    $("rawFileInput").onchange = e => { uploadRawFiles(e.target.files); e.target.value = ""; };
+    $("imgModal").onclick = () => $("imgModal").classList.remove("open");
+
+    wireDropzone($("clipDropzone"), uploadFilesToClipboard);
+    wireDropzone($("fileDropzone"), uploadRawFiles);
+
+    // Auto-login if saved
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+      if (saved && saved.password) {
+        $("loginUser").value = saved.username || "admin";
+        $("loginPass").value = saved.password;
+        tryLogin(saved.username || "admin", saved.password, true);
+      }
+    } catch {}
+  })();
+  </script>
+</body>
+</html>

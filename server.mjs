@@ -22,6 +22,7 @@ import {
   renderActivatePage,
   renderAdminPage,
   renderAlbumPage,
+  renderDeployPage,
   renderFileRelayPage,
   renderHomePage,
   renderLiteBoxPage,
@@ -30,6 +31,7 @@ import {
   renderStorePage,
 } from "./lib/pages.mjs";
 import { renderRemotePage } from "./lib/remote-page.mjs";
+import { buildZipBuffer } from "./lib/zip-builder.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -166,6 +168,28 @@ export function createPortalApp(options = {}) {
         return sendHtml(res, 404, renderNotFoundPage(siteConfig));
       }
 
+      // Dynamic zero-dependency FileRelay Lite self-hosting bundle (.zip)
+      if ((method === "GET" || method === "HEAD") && pathname === "/downloads/filerelay-lite-deploy.zip") {
+        const bundleDir = path.join(__dirname, "lib", "filerelay-lite");
+        const bundleFiles = ["docker-compose.yml", "Dockerfile", "server.mjs", "local_relay_ui.html", "README.md"];
+        const entries = bundleFiles
+          .map((fn) => {
+            const fp = path.join(bundleDir, fn);
+            return fs.existsSync(fp) ? { name: `filerelay-lite/${fn}`, data: fs.readFileSync(fp) } : null;
+          })
+          .filter(Boolean);
+        const zipBuf = buildZipBuffer(entries);
+        sendSecurityHeaders(res, false);
+        res.writeHead(200, {
+          "Content-Type": "application/zip",
+          "Content-Length": String(zipBuf.length),
+          "Content-Disposition": 'attachment; filename="filerelay-lite-deploy.zip"',
+          "Cache-Control": "public, max-age=300",
+        });
+        res.end(method === "HEAD" ? undefined : zipBuf);
+        return;
+      }
+
       // Direct installer downloads in /data/downloads (strictly allowlisted extensions, no path traversal)
       if ((method === "GET" || method === "HEAD") && pathname.startsWith("/downloads/")) {
         const name = decodeURIComponent(pathname.slice("/downloads/".length));
@@ -248,6 +272,9 @@ export function createPortalApp(options = {}) {
         }
         if (pathname === "/projects/file-relay" || pathname === "/file-relay") {
           return sendHtml(res, 200, renderFileRelayPage(siteConfig));
+        }
+        if (pathname === "/deploy" || pathname === "/projects/file-relay/deploy") {
+          return sendHtml(res, 200, renderDeployPage(siteConfig));
         }
         if (pathname === "/remote") {
           return sendHtml(

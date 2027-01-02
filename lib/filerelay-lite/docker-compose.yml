@@ -1,0 +1,16 @@
+services:
+  filerelay-lite:
+    build: .
+    container_name: filerelay_lite
+    restart: unless-stopped
+    ports:
+      - "${RELAY_PORT:-8090}:8090"
+    environment:
+      - RELAY_PORT=8090
+      - RELAY_USER=${RELAY_USER:-admin}
+      - RELAY_PASSWORD=${RELAY_PASSWORD:-ChangeMe123456}
+      - RETENTION_DAYS=${RETENTION_DAYS:-7}
+      - HOST_NAME=${HOST_NAME:-My-NAS-FileRelay}
+      - DATA_DIR=/data
+    volumes:
+      - ./data:/data
