@@ -5,6 +5,7 @@ services:
     restart: unless-stopped
     ports:
       - "${RELAY_PORT:-8090}:8090"
+      - "19831:19831/udp"
     environment:
       - RELAY_PORT=8090
       - RELAY_USER=${RELAY_USER:-admin}
