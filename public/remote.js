@@ -110,7 +110,7 @@
   function updateDragLockUI() {
     if (!dragLockDockBtn) return;
     dragLockDockBtn.classList.toggle("active", dragLockActive);
-    dragLockDockBtn.textContent = dragLockActive ? "✊ 拖拽中（点左键松手）" : "✊ 拖拽";
+    dragLockDockBtn.textContent = dragLockActive ? "✊ 拖拽中" : "✊ 拖拽";
     canvas.style.cursor = dragLockActive ? "grabbing" : "default";
   }
 
@@ -434,12 +434,16 @@
   function clientPointToNormalized(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     const { ox, oy, drawW, drawH } = getVideoDrawRect(rect.width, rect.height);
-    const nx = (clientX - rect.left - ox) / Math.max(1, drawW);
-    const ny = (clientY - rect.top - oy) / Math.max(1, drawH);
-    return {
-      x: Math.min(1, Math.max(0, nx)),
-      y: Math.min(1, Math.max(0, ny)),
-    };
+    let nx = (clientX - rect.left - ox) / Math.max(1, drawW);
+    let ny = (clientY - rect.top - oy) / Math.max(1, drawH);
+    nx = Math.min(1, Math.max(0, nx));
+    ny = Math.min(1, Math.max(0, ny));
+    // Gentle edge snap so reaching macOS auto-hide Dock at bottom/sides is effortless on iPad Safari
+    if (ny >= 0.992) ny = 1.0;
+    else if (ny <= 0.004) ny = 0.0;
+    if (nx >= 0.994) nx = 1.0;
+    else if (nx <= 0.004) nx = 0.0;
+    return { x: nx, y: ny };
   }
 
   function updateVirtualCursorDOM() {
